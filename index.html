@@ -241,7 +241,7 @@
     <div class="topbar-actions">
       <span id="saveStatus" class="pill ok"><span class="dot"></span>Lokal gespeichert</span>
       <span id="peerStatus" class="pill hidden"><span class="dot"></span>P2P aktiv</span>
-      <button id="btnCollab" class="btn sm">Team-Sync</button>
+      <button id="btnCollab" class="btn sm">Zusammenarbeiten</button>
       <button id="btnData" class="btn sm">CSV / vCard / JSON</button>
       <button id="btnPrint" class="btn sm">Drucken</button>
     </div>
@@ -378,17 +378,20 @@
         <span class="pill ok"><span class="dot"></span>Kanal aktiv: crm-pipeline-desk-sync</span>
       </div>
       <div class="collab-box">
-        <h3>2. WebRTC DataChannel P2P</h3>
+        <h3>Direktverbindung über WebRTC</h3>
         <p>Direkter CRM-Abgleich zwischen zwei Browsern ohne Server.</p>
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
           <input id="iceUrl" aria-label="STUN-Server für die Direktverbindung" type="text" value="stun:stun.l.google.com:19302" style="flex:1;padding:6px 10px;border:1px solid var(--edge);border-radius:8px;">
-          <button id="btnRtcOffer" class="btn primary sm">1. Angebot erstellen</button>
-          <button id="btnRtcAccept" class="btn sm">2. Angebot beantworten</button>
-          <button id="btnRtcAnswer" class="btn sm">3. Antwort übernehmen</button>
+          <p style="flex:1 0 100%;margin:4px 0">Die Leitung gibt das Angebot an den Gast. Der Gast fügt es ein und gibt die Antwort zurück. Die Leitung fügt die Antwort ein. Tauscht die Daten nur vertraulich aus. Der eingetragene STUN-Server wird beim Start kontaktiert. Für lokale Versuche das Serverfeld leeren.</p>
+          <button id="btnRtcOffer" class="btn primary sm">1. Leitung · Angebot erstellen</button>
+          <button id="btnRtcAccept" class="btn sm">2. Gast · Angebot beantworten</button>
+          <button id="btnRtcAnswer" class="btn sm">3. Leitung · Antwort übernehmen</button>
         </div>
-        <textarea id="rtcLocal" class="code-area" readonly placeholder="Lokales SDP..."></textarea>
-        <textarea id="rtcRemote" class="code-area" style="margin-top:6px;" placeholder="Fremdes SDP einfügen..."></textarea>
-        <div id="rtcLog" style="font-size:12.5px;color:var(--sub);margin-top:4px;">Status: Nicht verbunden</div>
+        <textarea id="rtcLocal" class="code-area" readonly aria-label="Eigene Verbindungsdaten kopieren" placeholder="Eigene Verbindungsdaten kopieren"></textarea>
+        <textarea id="rtcRemote" class="code-area" style="margin-top:6px;" aria-label="Empfangene Verbindungsdaten einfügen" placeholder="Empfangene Verbindungsdaten einfügen"></textarea>
+        <p role="status" id="rtcProgress" style="overflow-wrap:anywhere;font-weight:600">Nicht verbunden · Erst ein offener Nachrichtenkanal verbindet beide Seiten.</p>
+        <button type="button" class="btn sm" id="rtcDisconnect" disabled>Direktverbindung beenden</button>
+        <div id="rtcLog" style="font-size:12.5px;color:var(--sub);margin-top:4px;"></div>
       </div>
       <div class="collab-box">
         <h3>3. Snapshot-Link (URL-Hash + Gzip)</h3>
@@ -984,12 +987,6 @@
       dc.onclose = () => { $("#rtcLog").textContent = "Status: Getrennt."; $("#peerStatus").classList.add("hidden"); };
       dc.onmessage = (e) => { try { const m = JSON.parse(e.data); if (m.type === "STATE" && m.state && m.sender !== NODE_ID) { mergeCrm(m.state); renderAll(); toast("P2P-Sync empfangen."); } } catch {} };
     }
-    function createPc() {
-      const url = $("#iceUrl").value.trim() || "stun:stun.l.google.com:19302";
-      const pc = new RTCPeerConnection({ iceServers: [{ urls: url }] });
-      pc.onicegatheringstatechange = () => { if (pc.iceGatheringState === "complete" && pc.localDescription) { $("#rtcLocal").value = JSON.stringify(pc.localDescription); $("#rtcLog").textContent = "Status: SDP bereit."; } };
-      return pc;
-    }
     function broadcastState() {
       if (bc) bc.postMessage({ type: "STATE", sender: NODE_ID, state });
       if (rtcDc && rtcDc.readyState === "open") { try { rtcDc.send(JSON.stringify({ type: "STATE", sender: NODE_ID, state })); } catch {} }
@@ -1138,9 +1135,109 @@
     $("#btnPrint").onclick = () => window.print();
     $$("[data-close]").forEach(b => b.onclick = () => b.closest("dialog").close());
 
-    $("#btnRtcOffer").onclick = async () => { try { rtcPc = createPc(); setupRtc(rtcPc.createDataChannel("crm-sync")); await rtcPc.setLocalDescription(await rtcPc.createOffer()); $("#rtcLog").textContent = "Status: Sammle ICE..."; } catch (e) { $("#rtcLog").textContent = "Fehler: " + e.message; } };
-    $("#btnRtcAccept").onclick = async () => { try { rtcPc = createPc(); rtcPc.ondatachannel = ev => setupRtc(ev.channel); await rtcPc.setRemoteDescription(JSON.parse($("#rtcRemote").value.trim())); await rtcPc.setLocalDescription(await rtcPc.createAnswer()); $("#rtcLog").textContent = "Status: Answer wird erstellt..."; } catch (e) { $("#rtcLog").textContent = "Fehler: " + e.message; } };
-    $("#btnRtcAnswer").onclick = async () => { try { await rtcPc.setRemoteDescription(JSON.parse($("#rtcRemote").value.trim())); $("#rtcLog").textContent = "Status: Verbinde..."; } catch (e) { $("#rtcLog").textContent = "Fehler: " + e.message; } };
+    // The local room and the remote WebRTC channel have separate status indicators.
+    {
+      const field=id=>document.getElementById(id);
+      const create=field("btnRtcOffer"),respond=field("btnRtcAccept"),accept=field("btnRtcAnswer");
+      const outgoing=field("rtcLocal"),incoming=field("rtcRemote"),disconnect=field("rtcDisconnect");
+      const result=field("rtcProgress"),report=message=>result.textContent=message;
+      const again="Nicht verbunden. Neues Angebot erstellen und die neuen Daten auf beiden Seiten austauschen.";
+      let slowTimer,busy=false;
+      const slow=(peer,instruction)=>{
+        clearTimeout(slowTimer);
+        slowTimer=setTimeout(()=>{
+          if(rtcPc===peer&&rtcDc?.readyState!=="open")report(instruction+" Noch kein offener Kanal. Daten vollständig kopiert? Netzwerk prüfen und bei Bedarf neu beginnen.")
+        },12000)
+      };
+      function closePeer(){
+        clearTimeout(slowTimer);
+        const old=rtcPc;
+        if(old)field("rtcLog").textContent="Nicht verbunden";
+        rtcPc=null;
+        if(rtcDc){rtcDc.onclose=null;rtcDc.close();rtcDc=null}
+        old?.close();
+        disconnect.disabled=true;
+        const pill=field("p2pStatus")||field("peerStatus");
+        if(pill){pill.hidden=true;pill.classList.add("hidden")}
+
+      }
+      function attachChannel(peer,channel,guest){
+        if(peer!==rtcPc||channel.label!=="crm-sync"){channel.close();return}
+        setupRtc(channel,false);
+        channel.addEventListener("open",()=>{
+          if(peer!==rtcPc)return;
+          clearTimeout(slowTimer);
+          report("Nachrichtenkanal offen · "+(guest?"Gast":"Leitung")+" · verbunden");
+          const pill=field("peerStatus")||field("p2pStatus");
+          if(pill){pill.hidden=false;pill.classList.remove("hidden")}
+        });
+        channel.addEventListener("close",()=>{
+          if(peer===rtcPc){closePeer();report(again)}
+        });
+      }
+      function readRemote(type){
+        try{
+          const remote=JSON.parse(incoming.value.trim());
+          if(remote.type===type&&typeof remote.sdp==="string")return remote
+        }catch{}
+        throw Error(type==="offer"?"Bitte das vollständige Angebot der Leitung einfügen.":"Bitte die vollständige Antwort des Gastes einfügen.")
+      }
+      async function exchange(step){
+        if(busy)return;
+        if(!window.RTCPeerConnection)return report("Nicht verbunden. Dieser Browser unterstützt WebRTC hier nicht.");
+        if(rtcDc?.readyState==="open")return report("Nachrichtenkanal offen. Vor einem neuen Versuch zuerst trennen.");
+        busy=true;
+        try{
+          if(step===3){
+            if(!rtcPc||rtcPc.signalingState!=="have-local-offer")return report("Kein ausstehendes Angebot. Als Leitung mit Schritt 1 beginnen.");
+            const peer=rtcPc;
+            await peer.setRemoteDescription(readRemote("answer"));
+            if(rtcPc!==peer||rtcDc?.readyState==="open")return;
+            const hint="Verbindungsdaten übernommen. Verbindung wird aufgebaut.";
+            report(hint);slow(peer,hint);return
+          }
+          const guest=step===2;
+          const offer=guest?readRemote("offer"):null;
+          const servers=field("iceUrl").value.trim()?[{urls:field("iceUrl").value.trim()}]:[];
+          const peer=new RTCPeerConnection({iceServers:servers});
+          closePeer();rtcPc=peer;disconnect.disabled=false;
+          outgoing.value="";
+          if(!guest)incoming.value="";
+          report(guest?"Gast · Antwort wird erstellt …":"Leitung · Angebot wird erstellt …");
+          peer.onconnectionstatechange=()=>{
+            if(peer!==rtcPc)return;
+            if(["failed","closed"].includes(peer.connectionState)){closePeer();report(again)}
+            else if(peer.connectionState==="disconnected")report("Verbindung unterbrochen. Bei Bedarf trennen und neu beginnen.");
+            else if(peer.connectionState==="connected"&&rtcDc?.readyState==="open")report("Nachrichtenkanal offen · verbunden")
+          };
+          if(guest){
+            peer.ondatachannel=e=>attachChannel(peer,e.channel,true);
+            await peer.setRemoteDescription(offer)
+          }else attachChannel(peer,peer.createDataChannel("crm-sync"),false);
+          await peer.setLocalDescription(guest?await peer.createAnswer():await peer.createOffer());
+          if(peer.iceGatheringState!=="complete")await new Promise(resolve=>{
+            const finish=()=>{clearTimeout(timer);peer.removeEventListener("icegatheringstatechange",check);resolve()};
+            const check=()=>{if(peer.iceGatheringState==="complete")finish()};
+            const timer=setTimeout(finish,3500);
+            peer.addEventListener("icegatheringstatechange",check);check()
+          });
+          if(rtcPc!==peer)return;
+          outgoing.value=JSON.stringify(peer.localDescription);
+          const hint=guest?"Antwort bereit. An die Leitung zurückgeben und auf Schritt 3 warten.":"Angebot bereit. An den Gast geben, dann die Antwort einfügen und Schritt 3 wählen.";
+          report(hint);slow(peer,hint)
+        }catch(error){
+          const message=error.message.startsWith("Bitte ")?error.message:"Verbindungsdaten oder Servereinstellungen ungültig. Bitte Eingaben prüfen und erneut versuchen.";
+          report("Nicht verbunden. "+message)
+        }finally{busy=false}
+      }
+      create.onclick=()=>{ return exchange(1)};
+      respond.onclick=()=>exchange(2);
+      accept.onclick=()=>exchange(3);
+      disconnect.onclick=()=>{
+        closePeer();outgoing.value=incoming.value="";
+        report(again);(create.disabled?respond:create).focus()
+      }
+    }
     $("#btnShareHash").onclick = async () => { const url = location.origin + location.pathname + await encodeHash(state); $("#shareHashOut").value = url; try { await navigator.clipboard.writeText(url); toast("Link kopiert!"); } catch { toast("Link erstellt."); } };
 
     $("#btnExpDealsCsv").onclick = () => {
