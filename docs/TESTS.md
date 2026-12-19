@@ -2,9 +2,15 @@
 
 | ID | Prüfbereich | Vorgehen | Erwartetes Ergebnis | Status |
 |---|---|---|---|---|
-| T1 | Deal-Pipeline Drag & Drop | Deal von *Angebot* nach *Verhandlung* ziehen | Phase, Wahrscheinlichkeit und gewichtete Prognose aktualisieren sich sofort | Verifiziert |
-| T2 | Kontakte & Suche | Neuen Kontakt anlegen, nach Tag oder Firma suchen | Liste filtert in Echtzeit; Daten bleiben nach Reload erhalten | Verifiziert |
-| T3 | Aktivitäten & Follow-ups | Neue Aktivität anlegen und als erledigt abhaken | Timeline und offene Follow-up-KPI aktualisieren sich | Verifiziert |
-| T4 | Vertriebs-Dashboard | Dashboard öffnen | Funnel-SVG und Win-Rate entsprechen dem aktuellen Deal-Bestand | Verifiziert |
-| T5 | vCard / CSV / JSON-Merge | Kontakte als `.vcf` exportieren und re-importieren; JSON-Merge testen | Kontakte werden sauber übernommen ohne Dublettenverlust | Verifiziert |
-| T6 | Syntax & Zero-CDN | Script-Syntax prüfen; HTML auf externe CDN-Links prüfen | 0 Syntaxfehler, 0 externe Ressourcen | Verifiziert |
+| T1 | Deal-Pipeline Drag & Drop | Deal von *Angebot* nach *Verhandlung* ziehen | Phase, Wahrscheinlichkeit und gewichtete Prognose aktualisieren sich sofort | Manueller Prüffall |
+| T2 | Kontakte & Suche | Neuen Kontakt anlegen, nach Tag oder Firma suchen | Liste filtert in Echtzeit; Daten bleiben nach Reload erhalten | Manueller Prüffall |
+| T3 | Aktivitäten & Follow-ups | Neue Aktivität anlegen und als erledigt abhaken | Timeline und offene Follow-up-KPI aktualisieren sich | Manueller Prüffall |
+| T4 | Vertriebs-Dashboard | Dashboard öffnen | Funnel-SVG und Win-Rate entsprechen dem aktuellen Deal-Bestand | Manueller Prüffall |
+| T5 | vCard / CSV / JSON-Merge | Kontakte als `.vcf` exportieren und re-importieren; JSON-Merge testen | Kontakte werden sauber übernommen ohne Dublettenverlust | Manueller Prüffall |
+| T6 | Syntax & Zero-CDN | Script-Syntax prüfen; HTML auf externe CDN-Links prüfen | 0 Syntaxfehler, 0 externe Ressourcen | Manueller Prüffall |
+
+## Abschlusschancen und Firmenfilter vereinheitlichen
+
+Die Chance pro Geschäft überschreibt bei Bedarf den Phasenwert. Gewonnene und verlorene Geschäfte zählen nicht zur offenen Prognose. Der Firmenfilter wirkt auf Pipeline und Dashboard. Kontakte mit Verknüpfungen bleiben erhalten.
+
+Mit Node.js und Playwright, installierten Browsern Chromium und WebKit, node tests/verify.cjs im Projektordner ausführen. Die Prüfung verwendet eine temporäre Kopie mit lokalem Testzugriff, getrennte Browserkontexte und synthetische Daten. Die WebMCP-Profile werden durch Testdoubles bereitgestellt. Der Chromium-Test koppelt zwei isolierte Browserkontexte per WebRTC ohne externe ICE-Server. Die Prüfung ersetzt keine Abnahme auf physischen Geräten.
