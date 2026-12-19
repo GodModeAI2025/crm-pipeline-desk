@@ -1,27 +1,21 @@
-# Local-First CRM & Vertriebs-Pipeline (crm-pipeline-desk)
+# VertriebsDesk CRM
 
-Ein vollständig lokal im Browser lauffähiges B2B-CRM mit Drag-&-Drop-Deal-Pipeline, gewichteter Umsatzprognose, durchsuchbarem Kontakt- und Firmenverzeichnis, Aktivitäten-/Follow-up-Timeline, Vertriebs-Dashboard sowie vCard-/CSV-/JSON-Austausch und serverlosem Team-Sync.
+Die Chance pro Geschäft überschreibt bei Bedarf den Phasenwert. Gewonnene und verlorene Geschäfte zählen nicht zur offenen Prognose. Der Firmenfilter wirkt auf Pipeline und Dashboard. Kontakte mit Verknüpfungen bleiben erhalten.
 
-## In einer Minute ausprobieren
+## Bedienung
 
-1. Öffnen Sie `index.html` direkt per Doppelklick im Browser.
-2. Ziehen Sie Deals in der **Deal-Pipeline** per Drag & Drop zwischen den Phasen (*Lead* → *Qualifiziert* → *Angebot* → *Verhandlung* → *Gewonnen* / *Verloren*) und beobachten Sie die Live-Neuberechnung der gewichteten Umsatzprognose.
-3. Durchsuchen Sie **Kontakte & Unternehmen**, planen Sie **Aktivitäten & Follow-ups** oder prüfen Sie Funnel und Win-Rate im **Vertriebs-Dashboard**.
+Beim gemeinsamen Bearbeiten desselben Deals führt die Anwendung unabhängige Änderungen je Feld zusammen. Bei abweichenden Werten desselben Felds den Deal öffnen, beide Fassungen prüfen und eine auswählen. Die Firmenübersicht gruppiert Kontakte nach identischem Firmennamen. Die Bedienung mit Tastatur und kleinen Bildschirmen wird durch angepasste Beschriftungen und Rückmeldungen unterstützt.
 
-## Funktionsumfang
+## Lokal öffnen
 
-- **Deal-Pipeline (Drag & Drop):** 6 Vertriebsphasen mit phasenspezifischer Abschlusswahrscheinlichkeit, automatischer gewichteter Umsatzprognose, Deal-Dialogen und Schnell-Filter.
-- **Kontakte & Unternehmen:** Durchsuchbares Verzeichnis mit Tags, Rollen, Kontaktdaten, Notizen und Verknüpfung zu Deals.
-- **Aktivitäten & Follow-ups:** Timeline für Anrufe, E-Mails, Meetings und Aufgaben inkl. Fälligkeits-Erinnerung und Erledigt-Status.
-- **Vertriebs-Dashboard:** KPI-Karten (Gewichtete Prognose, Win-Rate %, Ø Deal-Wert, offene Follow-ups) sowie dynamisches SVG-Funnel-Diagramm.
-- **Import & Export:** CSV-Export (Deals & Kontakte), **vCard (.vcf) Import & Export**, JSON-Vollbackup und druckoptimierte Ansicht (`@media print`).
-- **4-Schichten-Team-Sync:** `BroadcastChannel`, natives WebRTC DataChannel P2P (Copy/Paste-SDP + STUN/TURN), URL-Hash-Gzip-Snapshot und zerstörungsfreier JSON-Merge.
+Die Datei `index.html` herunterladen und direkt in einem aktuellen Browser öffnen. Für den Start wird kein Server benötigt. Die Browserdaten hängen vom Profil und vom Speicherort ab. Dateistart und Website können getrennte Bestände haben. Vor einem Browserwechsel wichtige Daten separat sichern.
 
-## Abgedeckte Top-100-Business-Kategorien
+## Zusammenarbeit
 
-- **CRM & Vertrieb (#42, #43, #44, #45):** Local-First CRM, Kontakt- & Firmenverwaltung, visuelle Deal-Pipeline mit Phasen-Wahrscheinlichkeit, Umsatzprognose, Aktivitäts-Log und vCard/CSV-Austausch.
+Lokale Tabs und WebRTC sind getrennte Übertragungswege. Für WebRTC werden Verbindungsdaten manuell mit der Gegenstelle ausgetauscht. Je nach Netz sind ICE-Dienste erforderlich. Inhalte von Freigabelinks und Verbindungsdaten nur an die vorgesehenen Personen weitergeben. Das gemeinsame Website-Hosting bietet keine Isolation nach Unterverzeichnis.
 
-## Datenschutz & Lizenz
+WebMCP wird abhängig von der Browserunterstützung registriert. Die Offline-Funktionen arbeiten auch ohne diese Schnittstelle.
 
-- **100 % Local-First:** Persistenz in `IndexedDB` (mit `localStorage`-Fallback), keine externen CDNs, kein Tracking.
-- **Lizenz:** MIT-Lizenz (siehe `LICENSE`).
+## Prüfung und Lizenz
+
+Siehe [lokale Tests](docs/TESTS.md) und [Lizenz](LICENSE).

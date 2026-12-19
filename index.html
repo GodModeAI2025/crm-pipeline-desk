@@ -106,8 +106,9 @@
     table.data-table th { font-size: 12px; color: var(--sub); text-transform: uppercase; background: var(--bg); }
 
     .act-item { display: flex; align-items: flex-start; gap: 12px; padding: 12px; border: 1px solid var(--edge); border-radius: 10px; margin-bottom: 8px; background: var(--surface); }
-    .act-item.done { opacity: 0.6; background: var(--bg); }
-    .act-item.overdue { border-color: #f0b8c9; background: #fff9fb; }
+    .act-item.done { background:var(--bg);color:var(--ink) }
+    .act-item.done strong{text-decoration:line-through}
+    .act-item.overdue { border-color:var(--brand); background:var(--surface);color:var(--ink) }
 
     /* Forms & Dialogs */
     .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
@@ -211,6 +212,12 @@
       .form-grid .full{grid-column:1/-1}
       .dlg-foot,.dlg-head{flex-wrap:wrap;gap:8px}
     }
+
+    button:disabled{cursor:not-allowed}
+    dialog [role=status].dialog-notice{display:block;position:sticky;top:0;z-index:5;overflow-wrap:anywhere;padding:10px 14px;background:#302651;color:#fff}
+    summary{cursor:pointer;min-height:44px;padding-block:10px}
+    @media(pointer:coarse),(max-width:620px){button:not([data-fid]){min-height:44px}}
+
   </style>
 </head>
 <body>
@@ -259,6 +266,10 @@
 
     <!-- CONTACTS -->
     <section id="view-contacts" class="card hidden" aria-label="Kontakte und Unternehmen">
+      <details><summary>Firmenübersicht</summary>
+        <p>Firmen nach exaktem Firmennamen gruppiert. Auswahl öffnet die gefilterte Pipeline.</p>
+        <div id="companies" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:10px"></div>
+      </details>
       <div class="toolbar-row">
         <input id="contactSearch" class="search-input" type="search" placeholder="Suche nach Name, Firma, E-Mail oder Tag...">
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
@@ -302,6 +313,7 @@
     <form id="dealForm">
       <div class="dlg-body form-grid">
         <input type="hidden" id="dId">
+        <details id="dealHistory" class="field full" hidden></details>
         <div class="field full"><label for="dTitle">Deal-Bezeichnung</label><input id="dTitle" required></div>
         <div class="field"><label for="dContact">Kontakt / Unternehmen</label><select id="dContact"></select></div>
         <div class="field"><label for="dStage">Phase</label><select id="dStage"></select></div>
@@ -369,10 +381,10 @@
         <h3>2. WebRTC DataChannel P2P</h3>
         <p>Direkter CRM-Abgleich zwischen zwei Browsern ohne Server.</p>
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
-          <input id="iceUrl" type="text" value="stun:stun.l.google.com:19302" style="flex:1;padding:6px 10px;border:1px solid var(--edge);border-radius:8px;">
-          <button id="btnRtcOffer" class="btn primary sm">1. Offer (Host)</button>
-          <button id="btnRtcAccept" class="btn sm">2. Offer annehmen</button>
-          <button id="btnRtcAnswer" class="btn sm">3. Answer anwenden</button>
+          <input id="iceUrl" aria-label="STUN-Server für die Direktverbindung" type="text" value="stun:stun.l.google.com:19302" style="flex:1;padding:6px 10px;border:1px solid var(--edge);border-radius:8px;">
+          <button id="btnRtcOffer" class="btn primary sm">1. Angebot erstellen</button>
+          <button id="btnRtcAccept" class="btn sm">2. Angebot beantworten</button>
+          <button id="btnRtcAnswer" class="btn sm">3. Antwort übernehmen</button>
         </div>
         <textarea id="rtcLocal" class="code-area" readonly placeholder="Lokales SDP..."></textarea>
         <textarea id="rtcRemote" class="code-area" style="margin-top:6px;" placeholder="Fremdes SDP einfügen..."></textarea>
@@ -382,7 +394,7 @@
         <h3>3. Snapshot-Link (URL-Hash + Gzip)</h3>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
           <button id="btnShareHash" class="btn primary sm">Snapshot-Link kopieren</button>
-          <input id="shareHashOut" type="text" readonly style="flex:1;padding:6px 10px;border:1px solid var(--edge);border-radius:8px;font-family:var(--mono);font-size:12px;">
+          <input id="shareHashOut" aria-label="Freigabelink" type="text" readonly style="flex:1;padding:6px 10px;border:1px solid var(--edge);border-radius:8px;font-family:var(--mono);font-size:12px;">
         </div>
       </div>
     </div>
@@ -396,18 +408,18 @@
       <div class="collab-box">
         <h3>Kontakte &amp; Deals exportieren</h3>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
-          <button id="btnExpDealsCsv" class="btn primary sm">Deals als CSV</button>
-          <button id="btnExpContactsCsv" class="btn sm">Kontakte als CSV</button>
-          <button id="btnExpVcard" class="btn sm">Kontakte als vCard (.vcf)</button>
-          <label class="btn sm">vCard (.vcf) importieren<input id="fileVcard" type="file" accept=".vcf,text/vcard" hidden></label>
+          <button id="btnExpDealsCsv" class="btn primary sm">Alle Deals als CSV</button>
+          <button id="btnExpContactsCsv" class="btn sm">Alle Kontakte als CSV</button>
+          <button id="btnExpVcard" class="btn sm">Alle Kontakte als vCard</button>
+          <button type="button" class="btn sm" data-file="fileVcard">vCard (.vcf) importieren</button><input id="fileVcard" type="file" accept=".vcf,text/vcard" hidden>
         </div>
       </div>
       <div class="collab-box">
         <h3>JSON-Backup &amp; 4. Schicht: Team-Merge</h3>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
           <button id="btnExpJson" class="btn primary sm">JSON-Backup</button>
-          <label class="btn sm">JSON ersetzen<input id="fileJsonReplace" type="file" accept=".json" hidden></label>
-          <label class="btn sm">JSON zusammenführen (Merge)<input id="fileJsonMerge" type="file" accept=".json" hidden></label>
+          <button type="button" class="btn sm" data-file="fileJsonReplace">JSON ersetzen</button><input id="fileJsonReplace" type="file" accept=".json" hidden>
+          <button type="button" class="btn sm" data-file="fileJsonMerge">JSON zusammenführen</button><input id="fileJsonMerge" type="file" accept=".json" hidden>
         </div>
       </div>
       <div class="collab-box">
@@ -442,6 +454,15 @@
 
     let toastTimer = null;
     function toast(msg) {
+      const dialog=document.querySelector("dialog[open]");
+      if(dialog){
+        let box=dialog.querySelector(".dialog-notice");
+        if(!box){
+          box=document.createElement("div");box.className="dialog-notice";box.setAttribute("role","status");dialog.prepend(box)
+        }
+        box.textContent=msg;clearTimeout(box._timer);box._timer=setTimeout(()=>box.remove(),4500)
+      }
+
       const el = $("#toast"); el.textContent = msg; el.classList.add("show");
       clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove("show"), 2600);
     }
@@ -685,7 +706,7 @@
           const dealId = e.dataTransfer.getData("text/plain");
           const deal = pipeline().find(d => d.id === dealId);
           if (deal && deal.stage !== st.id) {
-            deal.stage = st.id; deal.updatedAt = Date.now();
+            recordEdit(deal,deal,"stage",st.id);materialize(deal);deal.updatedAt = Date.now();
             markDirty(); renderAll();
             toast('"' + deal.title + '" → ' + st.name);
           }
@@ -694,11 +715,11 @@
         list.forEach(d => {
           const c = contactById(d.contactId);
           const card = document.createElement("div");
-          card.className = "deal-card";
+          card.className = "deal-card";card.dataset.dealId=d.id;
           card.draggable = true;
           card.ondragstart = (e) => e.dataTransfer.setData("text/plain", d.id);
           card.onclick = () => openDealDialog(d);
-          card.innerHTML =
+          card.innerHTML = (conflictsOn(d)?'<strong class="pill warn">Konflikt prüfen</strong>':'')+
             '<div class="deal-title">' + esc(d.title) + '</div>' +
             '<div class="deal-company">' + esc(c ? c.company + " · " + c.name : "Ohne Kontakt") + '</div>' +
             '<div class="deal-amount">' + fmtEur.format(d.amount) + '</div>' +
@@ -711,6 +732,19 @@
 
     /* ===== Render Contacts ===== */
     function renderContacts() {
+      const area=$("#companies");area.replaceChildren();
+      for(const firm of [...new Set(state.contacts.map(c=>c.company).filter(Boolean))].sort()){
+        const people=state.contacts.filter(c=>c.company===firm);
+        const associated=x=>people.some(c=>c.id===x.contactId);
+        const deals=state.deals.filter(associated);
+        const weighted=deals.filter(x=>!["won","lost"].includes(x.stage)).reduce((acc,d)=>acc+d.amount*chance(d),0);
+        const activities=state.activities.filter(x=>associated(x)&&!x.done);
+        const btn=document.createElement("button");btn.type="button";btn.className="btn";
+        btn.style.cssText="text-align:left;white-space:pre-line;overflow-wrap:anywhere;display:block;height:auto";
+        btn.textContent=firm+"\n"+people.map(c=>c.name).join(", ")+"\n"+deals.length+" Deals · "+activities.length+" offene Aktivitäten\nPrognose "+fmtEur.format(weighted);
+        btn.onclick=()=>{company.value=firm;company.onchange();$('[data-view="pipeline"]').click();company.focus()};
+        area.append(btn)
+      }
       const q = ($("#contactSearch").value || "").trim().toLowerCase();
       const rows = state.contacts.filter(c => {
         if (!q) return true;
@@ -724,7 +758,7 @@
           '<td>' + esc(c.company) + '</td>' +
           '<td style="font-size:13px;">' + esc(c.email) + '<br><span style="color:var(--sub);">' + esc(c.phone) + '</span></td>' +
           '<td>' + tags + '</td><td>' + dCount + '</td>' +
-          '<td><button class="btn sm" data-edit-contact="' + c.id + '">Bearbeiten</button></td></tr>';
+          '<td><button class="btn sm" aria-label="Kontakt bearbeiten · '+esc(c.name)+'" data-edit-contact="' + c.id + '">Bearbeiten</button></td></tr>';
       });
       if (!rows.length) html += '<tr><td colspan="6" style="text-align:center;color:var(--sub);padding:24px;">Keine Kontakte gefunden.</td></tr>';
       html += "</tbody>";
@@ -799,7 +833,75 @@
     function fillContactSelect(sel) {
       sel.innerHTML = state.contacts.map(c => '<option value="' + c.id + '">' + esc(c.name + " — " + c.company) + "</option>").join("");
     }
+    // Ein Eintrag ersetzt nur die beim Bearbeiten bekannten Fassungen seines Felds.
+    // Gleichzeitige Eingaben bleiben bis zur ausdrücklichen Auswahl sichtbar.
+    const editsOf=(row,key)=> (row?.edits||[]).filter(op=>op.key===key);
+    function heads(row,key){
+      const ops=editsOf(row,key),superseded=new Set(ops.flatMap(op=>op.parents));
+      return ops.filter(x=>!superseded.has(x.id))
+    }
+    function revisions(left,right){
+      const index=new Map();
+      for(const op of [...(left||[]),...(right||[])]){
+        if(!op||typeof op.id!=="string"||!Number.isSafeInteger(op.at)||typeof op.key!=="string"||
+           !Array.isArray(op.parents)||!op.parents.every(id=>typeof id==="string")||!validEdit(op))throw Error("Ungültige Änderung");
+        if(index.has(op.id)&&JSON.stringify(index.get(op.id))!==JSON.stringify(op))throw Error("Doppelte Änderung");
+        index.set(op.id,op)
+      }
+      return [...index.values()].sort((a,b)=>a.at-b.at||(a.id>b.id?1:-1))
+    }
+    function recordEdit(target,base,key,value){
+      const known=heads(base,key);
+      const entry={id:uid(),key,value:structuredClone(value),at:Date.now(),parents:known.map(e=>e.id)};
+      target.edits=revisions(target.edits,[entry])
+    }
+    const disputed=ops=>new Set(ops.map(x=>JSON.stringify(x.value))).size>1;
+    function buildHistory(container,row,resolve){
+      const log=row.edits||[],keys=[...new Set(log.map(e=>e.key))];
+      const issues=keys.filter(k=>disputed(heads(row,k)));
+      container.replaceChildren();container.hidden=!log.length;
+      const title=document.createElement("summary");
+      title.textContent=(issues.length?issues.length+" offene Konflikte · ":"")+"Änderungsverlauf ("+log.length+")";
+      container.append(title);container.open=!!issues.length;
+      for(const key of issues){
+        const hint=document.createElement("p");hint.textContent=fieldName(key)+" wurde parallel geändert. Bitte eine Fassung übernehmen.";
+        container.append(hint);
+        for(const candidate of heads(row,key)){
+          const b=document.createElement("button");b.type="button";b.className="btn";
+          b.dataset.resolve=key;b.textContent="Übernehmen · "+describe(candidate);
+          b.style.cssText="display:block;max-width:100%;margin:5px 0;white-space:pre-wrap;overflow-wrap:anywhere;height:auto";
+          b.onclick=()=>resolve(key,candidate.value);container.append(b)
+        }
+      }
+      for(const op of log.slice().reverse()){
+        const line=document.createElement("p");
+        line.textContent=new Date(op.at).toLocaleString("de-DE")+" · "+fieldName(op.key)+" · "+describe(op);
+        line.style.overflowWrap="anywhere";container.append(line)
+      }
+    }
+    const labels={title:"Bezeichnung",stage:"Phase",amount:"Betrag",probability:"Abschlusschance",contactId:"Kontakt",closeDate:"Abschlussdatum",notes:"Notizen"};
+    const fieldName=key=>labels[key];
+    const validEdit=({key,value})=>Object.hasOwn(labels,key)&&(key==="probability"?value===null||Number.isFinite(value)&&value>=0&&value<=100:
+      key==="amount"?Number.isFinite(value)&&value>=0:key==="stage"?STAGES.some(x=>x.id===value):typeof value==="string");
+    const describe=({key,value})=>key==="amount"?fmtEur.format(value):key==="stage"?stageById(value).name:key==="contactId"?contactById(value)?.name||value:value??"Phasenwert";
+    function materialize(deal){
+      for(const field of Object.keys(labels)){
+        const end=heads(deal,field).at(-1);
+        if(end)deal[field]=end.value
+      }
+      return deal
+    }
+    const conflictsOn=d=>Object.keys(labels).some(k=>disputed(heads(d,k)));
+    let editingDeal=null;
     function openDealDialog(deal = null) {
+      editingDeal=structuredClone(deal);
+      buildHistory($("#dealHistory"),deal||{},(key,value)=>{
+        const current=state.deals.find(d=>d.id===deal.id);
+        if(!current)return toast("Dieser Deal wurde inzwischen gelöscht.");
+        if(!confirm("Wert übernehmen? Nicht gespeicherte Eingaben im Dialog werden verworfen."))return;
+        recordEdit(current,deal,key,value);materialize(current);current.updatedAt=Date.now();
+        markDirty();renderAll();$("#dealDialog").close();toast("Konfliktentscheidung gespeichert.")
+      });
       fillContactSelect($("#dContact"));
       $("#dStage").innerHTML = STAGES.map(s => '<option value="' + s.id + '">' + s.name + " (" + Math.round(s.prob * 100) + "%)</option>").join("");
       $("#dealDlgTitle").textContent = deal ? "Deal bearbeiten" : "Neuer Deal";
@@ -892,6 +994,23 @@
       if (bc) bc.postMessage({ type: "STATE", sender: NODE_ID, state });
       if (rtcDc && rtcDc.readyState === "open") { try { rtcDc.send(JSON.stringify({ type: "STATE", sender: NODE_ID, state })); } catch {} }
     }
+    function mergeDeals(localRows,incoming){
+      let changes=0;
+      for(const other of incoming){
+        const mine=localRows.find(d=>d.id===other.id);
+        if(!mine){localRows.push(materialize(structuredClone(other)));changes++;continue}
+        const edits=revisions(mine.edits,other.edits);
+        if(!edits.length){
+          if(other.updatedAt>mine.updatedAt){Object.assign(mine,other);changes++}
+          continue
+        }
+        if(edits.length!==(mine.edits?.length||0))changes++;
+        mine.edits=edits;
+        mine.updatedAt=Math.max(mine.updatedAt||0,other.updatedAt||0);
+        materialize(mine)
+      }
+      return changes
+    }
     function mergeById(localArr, incArr) {
       let n = 0;
       (incArr || []).forEach(item => {
@@ -909,9 +1028,10 @@
     }
     function mergeCrm(inc){
       validateCrm(inc);
+      for(const d of inc.deals)if(d.edits)revisions([],d.edits);
       const sync=applyRemovals(state,inc,["deals","contacts","activities"]);
       state=sync.ours;inc=sync.theirs;
-      const n = sync.count+mergeById(state.contacts, inc.contacts) + mergeById(state.deals, inc.deals) + mergeById(state.activities, inc.activities);
+      const n = sync.count+mergeById(state.contacts, inc.contacts) + mergeDeals(state.deals, inc.deals) + mergeById(state.activities, inc.activities);
       state.updatedAt = Date.now(); saveData(state); return n;
     }
 
@@ -962,7 +1082,15 @@
       if(idx<0&&state.removals?.some(m=>m.scope==="deals"&&m.id===id&&m.removed)){
         keepConflict("deals",item);return toast("Gelöschter Eintrag. Bearbeitung als Konfliktkopie gesichert.")
       }
-      if (idx >= 0) state.deals[idx] = item; else state.deals.push(item);
+      if(!contactById(item.contactId))return toast("Bitte einen vorhandenen Kontakt wählen.");
+      if(idx>=0){
+        const current=state.deals[idx],base=editingDeal||current;
+        for(const k of Object.keys(labels)){
+          if((base[k]??null)!==item[k])recordEdit(current,base,k,item[k])
+        }
+        materialize(current);current.updatedAt=Date.now();
+        if(conflictsOn(current))toast("Parallele Eingaben. Im Deal die Fassungen vergleichen.")
+      }else state.deals.push(item);
       markDirty(); renderAll(); $("#dealDialog").close();
     };
     $("#btnDelDeal").onclick = () => {
@@ -1052,8 +1180,8 @@
         const registered=typeof window.toolManager?.registerTool==='function'
           ? window.toolManager.registerTool({name,naturalLanguageProperties:{...props,title:description},execute})
           : document.modelContext?.registerTool?.({name,...props,execute});
-        Promise.resolve(registered).catch(()=>console.warn('Werkzeug nicht verfügbar',name))
-      } catch {console.warn('Werkzeug nicht verfügbar',name)}
+        Promise.resolve(registered).catch(()=>toast("Browser-Werkzeug nicht verfügbar · "+name))
+      } catch {toast("Browser-Werkzeug nicht verfügbar · "+name)}
     };
     register('get_pipeline_forecast','Anzahl der Verkaufschancen und Kontakte ohne Beträge',async(input={})=>{return {deals:state.deals.length,contacts:state.contacts.length}});
   })();
@@ -1070,6 +1198,18 @@
         else if(!el.hasAttribute('tabindex')){el.tabIndex=0;el.dataset.keyClick='';}
       }
     };
+    for(const b of document.querySelectorAll("button[data-file]")){
+      const field=document.getElementById(b.dataset.file);
+      b.onclick=()=>{field.value="";field.click()};
+      field.addEventListener("cancel",()=>b.focus())
+    }
+    const hint=e=>{
+      const b=e.target.closest?.("button[aria-label]:not([title])");
+      if(b&&b.innerText.trim().length<4)b.title=b.getAttribute("aria-label")
+    };
+    document.addEventListener("focusin",hint);
+    document.addEventListener("pointerover",hint);
+    document.addEventListener("close",e=>e.target.querySelector?.(".dialog-notice")?.remove(),true);
     prepare(document);
     new MutationObserver(rs=>{if(rs.some(r=>[...r.addedNodes].some(n=>n.nodeType===1)))prepare(document)}).observe(document.body,{subtree:true,childList:true});
     document.addEventListener('keydown',e=>{
