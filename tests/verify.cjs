@@ -175,6 +175,34 @@ async function main(engine){
   const remove=id=>host.evaluate(id=>{testApi.openDealDialog(testApi.state.deals.find(x=>x.id===id));document.querySelector("#btnDelDeal").click()},id)
   const wait=(tab,id)=>tab.waitForFunction(id=>testApi.state.deals.some(x=>x.id===id),id)
   const exists=(tab,id)=>tab.evaluate(id=>testApi.state.deals.some(x=>x.id===id),id)
+  const show=tab=>tab.locator('[data-deal-id="d-5"]').click()
+  const submit=tab=>tab.click('#dealForm [type=submit]')
+  await Promise.all([show(host),show(guest)])
+  await host.fill('#dTitle','Parallel');await guest.fill('#dAmount','14700');await guest.fill('#dProb','50')
+  await Promise.all([submit(host),submit(guest)])
+  const check=async tab=>{
+    await tab.waitForFunction(()=>testApi.state.deals.some(d=>d.id==='d-5'&&d.title==='Parallel'&&d.amount===14700))
+    assert.equal(await tab.evaluate(()=>{const d=testApi.state.deals.find(x=>x.id==='d-5');return d.amount*testApi.chance(d)}),7350)
+  }
+  await check(host);await check(guest)
+  await Promise.all([show(host),show(guest)])
+  if(network==='rtc'){
+   for(const t of [host,guest])await t.evaluate(()=>peer.close())
+   await guest.waitForFunction(()=>link.readyState==='closed')
+  }
+  await host.fill('#dTitle','Titel A');await guest.fill('#dTitle','Titel B')
+  await submit(host);await submit(guest)
+  if(network==='rtc')await connect()
+  for(const t of [host,guest])await t.waitForFunction(()=>document.querySelector('[data-deal-id="d-5"]').innerText.includes('Konflikt'))
+  await show(host)
+  assert.equal(await host.locator('[data-resolve=title]').count(),2)
+  await host.locator('[data-resolve=title]').filter({hasText:'Titel A'}).click()
+  const resolved=tab=>tab.waitForFunction(()=>testApi.state.deals.some(x=>x.id==='d-5'&&x.title==='Titel A'&&x.amount===14700&&x.edits.length===6))
+  await resolved(host);await resolved(guest)
+  await host.click('[data-view=contacts]');await host.locator('#companies').evaluate(e=>e.closest('details').open=true)
+  await host.locator('#companies button').first().click()
+  assert.ok(await host.inputValue('#companyFilter'))
+  await host.selectOption('#companyFilter','')
   await write(host,'gone');await wait(guest,'gone')
   const old=await guest.evaluate(()=>structuredClone(testApi.state))
   await remove('gone');await guest.waitForTimeout(300)
@@ -196,7 +224,7 @@ async function main(engine){
   }
   await host.waitForTimeout(380)
   for(const t of [host,guest]){
-   await t.reload();await wait(t,'other');assert.equal(await exists(t,'gone'),false)
+   await t.reload();await wait(t,'other');await resolved(t);assert.equal(await exists(t,'gone'),false)
    if(network==='rtc')assert.equal(await exists(t,'conflict'),false)
   }
   if(network==='rtc')await guest.waitForSelector('#syncConflicts')
