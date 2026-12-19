@@ -411,7 +411,7 @@
     const uid = () => (crypto.randomUUID ? crypto.randomUUID() : "id-" + Math.random().toString(36).slice(2) + Date.now().toString(36));
     const NODE_ID = uid();
     const fmtEur = new Intl.NumberFormat("de-DE", { style: "currency", currency: "EUR", maximumFractionDigits: 0 });
-    const esc = (s) => String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    const esc = (s) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
     const STAGES = [
       { id: "lead", name: "Lead", prob: 0.15, color: "#8f70f0" },
@@ -437,20 +437,58 @@
         req.onsuccess = () => res(req.result); req.onerror = () => rej(req.error);
       });
     }
-    async function saveData(data) {
-      try {
-        const db = await openDb();
-        await new Promise((res, rej) => { const tx = db.transaction(STORE, "readwrite"); tx.objectStore(STORE).put({ key: "current", data }); tx.oncomplete = res; tx.onerror = () => rej(tx.error); });
-      } catch { try { localStorage.setItem(LS_KEY, JSON.stringify(data)); } catch {} }
+    let writeFailed=false;
+    function writeResult(ok){
+      writeFailed=!ok;
+      let el=document.getElementById("writeProblem");
+      if(ok){el?.remove();return true}
+      const status=document.getElementById("saveStatus");
+      if(status){status.className="pill";status.textContent="Nicht gespeichert"}
+      if(!el){
+        el=document.createElement("div");el.id="writeProblem";el.setAttribute("role","alert");
+        el.style.cssText="padding:10px 16px;background:#711c3b;color:white;overflow-wrap:anywhere";
+        el.textContent="Speichern fehlgeschlagen. Diesen Tab offen lassen und die Daten vor dem Schließen sichern.";
+        document.body.prepend(el)
+      }
+      return false
     }
-    async function loadData() {
-      try {
-        const db = await openDb();
-        const r = await new Promise((res, rej) => { const tx = db.transaction(STORE, "readonly"); const q = tx.objectStore(STORE).get("current"); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); });
-        if (r && r.data) return r.data;
-      } catch {}
-      try { const raw = localStorage.getItem(LS_KEY); if (raw) return JSON.parse(raw); } catch {}
-      return null;
+    window.addEventListener("beforeunload",e=>{if(writeFailed){e.preventDefault();e.returnValue=""}});
+    async function saveData(data){
+      const backup=LS_KEY,recovery=backup+":recovery";
+      let db,old;
+      try{old=localStorage.getItem(recovery)}catch{}
+      try{
+        db=await openDb();
+        await new Promise((resolve,reject)=>{
+          const tx=db.transaction(STORE,"readwrite");
+          tx.oncomplete=resolve;tx.onerror=tx.onabort=()=>reject(tx.error);
+          tx.objectStore(STORE).put({key:"current",data})
+        });
+        try{if(old&&localStorage.getItem(recovery)===old)localStorage.removeItem(recovery)}catch{}
+        return writeResult(true)
+      }catch{
+        try{
+          localStorage.setItem(recovery,JSON.stringify(data));
+          return writeResult(true)
+        }catch{return writeResult(false)}
+      }finally{db?.close()}
+    }
+    async function loadData(){
+      const backup=LS_KEY;
+      try{
+        const pending=localStorage.getItem(backup+":recovery");
+        if(pending!==null)return JSON.parse(pending)
+      }catch{}
+      let db;
+      try{
+        db=await openDb();
+        const value=await new Promise((resolve,reject)=>{
+          const r=db.transaction(STORE,"readonly").objectStore(STORE).get("current");
+          r.onsuccess=()=>resolve(r.result?.data);r.onerror=()=>reject(r.error)
+        });
+        if(value!=null)return value
+      }catch{}finally{db?.close()}
+      try{return JSON.parse(localStorage.getItem(backup))}catch{return null}
     }
 
     function createSampleCrm() {
@@ -493,7 +531,7 @@
       pill.className = "pill"; pill.innerHTML = '<span class="dot"></span>Speichere...';
       clearTimeout(saveTimer);
       saveTimer = setTimeout(async () => {
-        await saveData(state);
+        if(!await saveData(state))return;
         pill.className = "pill ok"; pill.innerHTML = '<span class="dot"></span>Lokal gespeichert';
       }, 200);
       if (broadcast) broadcastState();
@@ -692,30 +730,34 @@
       const a = document.createElement("a"); a.href = url; a.download = name; a.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     }
-    function exportVcard() {
-      const vcf = state.contacts.map(c => [
-        "BEGIN:VCARD", "VERSION:3.0",
-        "FN:" + (c.name || ""),
-        "ORG:" + (c.company || ""),
-        "TITLE:" + (c.role || ""),
-        "EMAIL:" + (c.email || ""),
-        "TEL:" + (c.phone || ""),
-        "NOTE:" + (c.notes || "").replace(/\n/g, " "),
-        "END:VCARD"
+    function exportVcard(){
+      const encode=v=>String(v||"").replace(/\\/g,"\\\\").replace(/\r\n?|\n/g,"\\n").replace(/([,;])/g,"\\$1");
+      const vcf=state.contacts.map(c=>[
+        "BEGIN:VCARD","VERSION:3.0","UID:"+encode(c.id),"FN:"+encode(c.name),"N:"+encode(c.name)+";;;;",
+        "ORG:"+encode(c.company),"TITLE:"+encode(c.role),"EMAIL:"+encode(c.email),"TEL:"+encode(c.phone),
+        "NOTE:"+encode(c.notes),"END:VCARD"
       ].join("\r\n")).join("\r\n");
-      download("crm-kontakte.vcf", vcf, "text/vcard;charset=utf-8");
+      download("crm-kontakte.vcf",vcf,"text/vcard;charset=utf-8");
     }
-    function importVcard(text) {
-      const blocks = text.split(/BEGIN:VCARD/i).slice(1);
-      let added = 0;
-      blocks.forEach(b => {
-        const get = (k) => { const m = new RegExp("^" + k + "(?:;[^:]*)?:(.*)$", "im").exec(b); return m ? m[1].trim() : ""; };
-        const name = get("FN"); if (!name) return;
-        state.contacts.push({ id: "c-" + uid().slice(0, 6), name, company: get("ORG") || "Unbekannt", role: get("TITLE"), email: get("EMAIL"), phone: get("TEL"), tags: ["vCard-Import"], notes: get("NOTE"), updatedAt: Date.now() });
-        added++;
-      });
-      if (added) { markDirty(); renderAll(); toast(added + " Kontakt(e) aus vCard importiert."); }
-      else toast("Keine gültigen vCard-Einträge gefunden.");
+    function importVcard(text){
+      let added=0,duplicates=0;
+      const blocks=text.replace(/\r?\n[ \t]/g,"").split(/^BEGIN:VCARD\s*$/im).slice(1);
+      for(const block of blocks){
+        if(!/^END:VCARD\s*$/im.test(block))continue;
+        const get=k=>{
+          const m=new RegExp("^"+k+"(?:;[^:\\r\\n]*)?:(.*)$","im").exec(block);
+          return m?m[1].trim().replace(/\\([nN\\;,])/g,(_,v)=>v.toLowerCase()==="n"?"\n":v):""
+        };
+        const name=get("FN"),email=get("EMAIL"),external=get("UID");
+        if(!name)continue;
+        if(state.contacts.some(c=>external&&(c.id===external||c.vcardUid===external)||email&&c.email?.toLowerCase()===email.toLowerCase()&&c.name===name)){
+          duplicates++;continue
+        }
+        state.contacts.push({id:"c-"+uid().slice(0,6),vcardUid:external,name,company:get("ORG")||"Unbekannt",role:get("TITLE"),email,phone:get("TEL"),tags:["vCard-Import"],notes:get("NOTE"),updatedAt:Date.now()});
+        added++
+      }
+      if(added){markDirty();renderAll()}
+      toast(added||duplicates?added+" neu · "+duplicates+" bereits vorhanden":"Keine gültigen vCard-Einträge gefunden.")
     }
 
     /* ===== 4-Layer Sync ===== */
@@ -753,8 +795,14 @@
       });
       return n;
     }
-    function mergeCrm(inc) {
+    function validateCrm(inc){
       if(![inc.contacts,inc.activities,inc.deals].every(a=>Array.isArray(a)&&a.every(x=>x&&typeof x.id==="string"))||inc.deals.some(d=>!Number.isFinite(+d.amount)||!STAGES.some(s=>s.id===d.stage)))throw Error("Unvollständige CRM-Datei");
+      for(const rows of [inc.deals,inc.contacts,inc.activities]){
+        if(new Set(rows.map(x=>x.id)).size!==rows.length)throw Error("Doppelte Kennung")
+      }
+    }
+    function mergeCrm(inc){
+      validateCrm(inc);
       const n = mergeById(state.contacts, inc.contacts) + mergeById(state.deals, inc.deals) + mergeById(state.activities, inc.activities);
       state.updatedAt = Date.now(); saveData(state); return n;
     }
@@ -862,9 +910,10 @@
     $("#btnExpVcard").onclick = exportVcard;
     $("#fileVcard").onchange = async (e) => { const f = e.target.files[0]; if (!f) return; importVcard(await f.text()); e.target.value = ""; $("#dataDialog").close(); };
     $("#btnExpJson").onclick = () => download("crm-pipeline-desk.json", JSON.stringify(state, null, 2), "application/json");
-    $("#fileJsonReplace").onchange = async (e) => { const f = e.target.files[0]; if (!f) return; try { const p = JSON.parse(await f.text()); if (!Array.isArray(p.deals)) throw new Error("Ungültig"); state = p; markDirty(); renderAll(); toast("CRM geladen."); $("#dataDialog").close(); } catch (err) { toast("Fehler: " + err.message); } e.target.value = ""; };
+    $("#fileJsonReplace").onchange = async (e) => { const f = e.target.files[0]; if (!f) return; try { const p = JSON.parse(await f.text()); validateCrm(p);if(!confirm("Aktuellen CRM-Bestand vollständig ersetzen?"))return;
+      const previous=state;try{state=p;renderAll()}catch(error){state=previous;renderAll();throw error}markDirty(); toast("CRM geladen."); $("#dataDialog").close(); } catch (err) { toast("Fehler: " + err.message); } e.target.value = ""; };
     $("#fileJsonMerge").onchange = async (e) => { const f = e.target.files[0]; if (!f) return; try { const n = mergeCrm(JSON.parse(await f.text())); renderAll(); toast(n + " Einträge zusammengeführt."); $("#dataDialog").close(); } catch (err) { toast("Fehler: " + err.message); } e.target.value = ""; };
-    $("#btnResetSample").onclick = () => { state = createSampleCrm(); markDirty(); renderAll(); toast("Beispieldaten geladen."); $("#dataDialog").close(); };
+    $("#btnResetSample").onclick = () => { if(!confirm("CRM-Bestand durch Beispiele ersetzen?"))return;state = createSampleCrm(); markDirty(); renderAll(); toast("Beispieldaten geladen."); $("#dataDialog").close(); };
 
     (async () => {
       const fromHash = await tryLoadHash();
