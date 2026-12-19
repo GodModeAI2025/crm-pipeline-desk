@@ -6,6 +6,8 @@ Die Chance pro Geschäft überschreibt bei Bedarf den Phasenwert. Gewonnene und 
 
 Beim gemeinsamen Bearbeiten desselben Deals führt die Anwendung unabhängige Änderungen je Feld zusammen. Bei abweichenden Werten desselben Felds den Deal öffnen, beide Fassungen prüfen und eine auswählen. Die Firmenübersicht gruppiert Kontakte nach identischem Firmennamen. Nur „Nachrichtenkanal offen“ bestätigt eine aufgebaute Direktverbindung. Für ein neues Angebot zuerst die alte Verbindung beenden. Im lokalen Chromium-Test werden die Daten manuell ohne externen STUN-Server ausgetauscht. Die Bedienung mit Tastatur und kleinen Bildschirmen wird durch angepasste Beschriftungen und Rückmeldungen unterstützt.
 
+Kontaktänderungen werden feldweise abgeglichen. Der Änderungsverlauf erlaubt die bewusste Auswahl bei Konflikten. Firmenkarten öffnen die passende Pipeline. Die kompakte Kontaktansicht zeigt die Aktion neben den Daten im selben Ausschnitt. vCard-Adressen werden beim Einlesen und erneuten Export bewahrt.
+
 ## Lokal öffnen
 
 Die Datei `index.html` herunterladen und direkt in einem aktuellen Browser öffnen. Für den Start wird kein Server benötigt. Die Browserdaten hängen vom Profil und vom Speicherort ab. Dateistart und Website können getrennte Bestände haben. Vor einem Browserwechsel wichtige Daten separat sichern.
