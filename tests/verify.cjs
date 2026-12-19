@@ -125,17 +125,20 @@ async function main(engine){
  assert.match(await txt('#pipeKpis'),/400/);assert.match(await txt('#dashKpis'),/400/)
  await p.waitForTimeout(300);await p.reload();await p.waitForFunction(()=>testApi.state.deals.length===2)
 
+ const adr=String.raw`ADR;TYPE=WORK:;;Testweg 3\nHaus B;Testort;;12345;DE`
+ await p.evaluate(adr=>testApi.importVcard(['BEGIN:VCARD','VERSION:3.0','FN:Adressprobe',adr,'ADR:;;Zweite Adresse;;;;','END:VCARD'].join('\r\n')),adr)
  const vcard=p.waitForEvent('download')
  const size=await p.evaluate(()=>{
    testApi.state.contacts[0].notes='A, B;\nTest'
    testApi.exportVcard();return testApi.state.contacts.length
  })
  const vc=fs.readFileSync(await (await vcard).path(),'utf8')
+ assert.ok(vc.includes(adr))
  assert.deepEqual(await p.evaluate(vc=>{
   testApi.state.contacts=[]
   testApi.importVcard(vc);testApi.importVcard(vc)
-  return [testApi.state.contacts.length,testApi.state.contacts[0].notes]
- },vc),[size,'A, B;\nTest'])
+  return [testApi.state.contacts.length,testApi.state.contacts[0].notes,testApi.state.contacts.find(x=>x.name==="Adressprobe").addressLines.length]
+ },vc),[size,'A, B;\nTest',2])
 
  if(engine==='chromium'){
   const host=await page('rtc'),guest=await page('rtc')
@@ -187,6 +190,20 @@ async function main(engine){
    for(const p of [host,guest])await p.waitForFunction(()=>window.link?.readyState==='open')
   }
   if(network==='rtc')await connect()
+  const openContact=t=>t.click('[data-edit-contact="c-1"]')
+  const saveContact=t=>t.click('#contactForm [type=submit]')
+  for(const t of [host,guest]){await t.click('[data-view=contacts]');await openContact(t)}
+  await host.fill('#cName','Neue Person');await saveContact(host);await host.waitForTimeout(680)
+  await guest.fill('#cPhone','Test 42');await saveContact(guest)
+  const contactSaved=t=>t.waitForFunction(()=>testApi.state.contacts.some(c=>c.id==='c-1'&&c.name==='Neue Person'&&c.phone==='Test 42'))
+  for(const t of [host,guest]){await contactSaved(t);await openContact(t)}
+  await host.fill('#cCompany','Firma A');await saveContact(host)
+  await guest.fill('#cCompany','Firma B');await saveContact(guest)
+  for(const t of [host,guest])await t.waitForFunction(()=>document.querySelector('#contactsTable').innerText.includes('Konflikt'))
+  await openContact(host);assert.equal(await host.locator('[data-resolve=company]').count(),2)
+  await host.locator('[data-resolve=company]').filter({hasText:'Firma A'}).click()
+  const checkContact=t=>t.waitForFunction(()=>testApi.state.contacts.some(c=>c.id==='c-1'&&c.company==='Firma A'&&c.edits.length===5))
+  for(const t of [host,guest]){await checkContact(t);await t.click('[data-view=pipeline]')}
   const write=(tab,id)=>tab.evaluate(id=>{
     const fn=s=>{
       const list=s.deals
@@ -225,6 +242,7 @@ async function main(engine){
   const resolved=tab=>tab.waitForFunction(()=>testApi.state.deals.some(x=>x.id==='d-5'&&x.title==='Titel A'&&x.amount===14700&&x.edits.length===6))
   await resolved(host);await resolved(guest)
   await host.click('[data-view=contacts]');await host.locator('#companies').evaluate(e=>e.closest('details').open=true)
+  assert.ok(await host.getByRole('button',{name:/Geschäfte der Firma anzeigen/}).count()>0)
   await host.locator('#companies button').first().click()
   assert.ok(await host.inputValue('#companyFilter'))
   await host.selectOption('#companyFilter','')
@@ -249,7 +267,7 @@ async function main(engine){
   }
   await host.waitForTimeout(380)
   for(const t of [host,guest]){
-   await t.reload();await wait(t,'other');await resolved(t);assert.equal(await exists(t,'gone'),false)
+   await t.reload();await contactSaved(t);await checkContact(t);await wait(t,'other');await resolved(t);assert.equal(await exists(t,'gone'),false)
    if(network==='rtc')assert.equal(await exists(t,'conflict'),false)
   }
   if(network==='rtc')await guest.waitForSelector('#syncConflicts')
@@ -257,6 +275,34 @@ async function main(engine){
  }
 
  // Testdoubles for both storage backends, scoped to this temporary page.
+ const linkSource=await page()
+ await linkSource.click('[data-view=contacts]');await linkSource.click('[data-edit-contact="c-1"]');await linkSource.fill('#cName','Linkprobe');await linkSource.click('#contactForm [type=submit]')
+ await linkSource.waitForTimeout(500)
+ await linkSource.click('#btnCollab');await linkSource.click('#btnShareHash')
+ await linkSource.waitForFunction(()=>document.querySelector('#shareHashOut').value.includes('#snap='))
+ const sharedLink=await linkSource.inputValue('#shareHashOut')
+ assert.ok(sharedLink.startsWith(url+'#snap='))
+ await linkSource.context().close()
+ for(const withData of [true,false]){
+  const target=await page()
+  if(withData){
+   await target.click('[data-view=contacts]');await target.click('[data-edit-contact="c-1"]');await target.fill('#cName','Vorher');await target.click('#contactForm [type=submit]')
+   await target.waitForTimeout(500)
+   await target.goto(url+'?open=1'+sharedLink.slice(url.length))
+   await target.waitForTimeout(400)
+   assert.equal(await target.evaluate(()=>testApi.state.contacts.some(x=>x.name==='Linkprobe')),false)
+  }
+  target.removeAllListeners('dialog');target.on('dialog',d=>d.accept())
+  await target.goto(url+'?open=2'+sharedLink.slice(url.length))
+  const transferred=t=>t.waitForFunction(()=>!location.hash&&testApi.state.contacts.some(x=>x.name==='Linkprobe'))
+  await transferred(target);await target.reload();await transferred(target)
+  const other=await page('',target.context());await transferred(other)
+  const backup=other.waitForEvent('download')
+  await other.locator('#btnExpJson').evaluate(b=>b.click())
+  const content=fs.readFileSync(await (await backup).path(),'utf8')
+  assert.match(content,/Linkprobe/)
+  await target.context().close()
+ }
  const denied=await page()
  await denied.evaluate(async()=>{
    const fail=()=>{throw new DOMException('Test','QuotaExceededError')}

@@ -218,6 +218,15 @@
     summary{cursor:pointer;min-height:44px;padding-block:10px}
     @media(pointer:coarse),(max-width:620px){button:not([data-fid]){min-height:44px}}
 
+      @media screen and (max-width:680px){
+      .table-scroll table.data-table{display:block;min-width:0!important;width:100%}
+      .table-scroll table.data-table thead{position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden}
+      .table-scroll table.data-table tbody,.table-scroll table.data-table tbody tr{display:block;width:100%}
+      .table-scroll table.data-table tbody tr{border-top:2px solid var(--edge);padding-block:10px}
+      .table-scroll table.data-table tbody td{display:block;width:100%;min-width:0;max-width:none;padding:6px;border:none;text-align:left!important;white-space:normal!important;overflow-wrap:anywhere}
+      .table-scroll td::before{display:block;content:attr(data-column);font-size:.875em;font-weight:600;color:var(--sub)}
+      .table-scroll td>div{flex-wrap:wrap!important;justify-content:flex-start!important}
+    }
   </style>
 </head>
 <body>
@@ -234,7 +243,7 @@
     <nav class="view-tabs" role="tablist" aria-label="CRM-Ansicht">
       <button role="tab" aria-selected="true" data-view="pipeline">Deal-Pipeline</button>
       <button role="tab" aria-selected="false" data-view="contacts">Kontakte &amp; Firmen</button>
-      <button role="tab" aria-selected="false" data-view="activities">Aktivitäten &amp; Follow-ups</button>
+      <button role="tab" aria-selected="false" data-view="activities">Aufgaben und Wiedervorlagen</button>
       <button role="tab" aria-selected="false" data-view="dashboard">Vertriebs-Dashboard</button>
     </nav>
 
@@ -342,6 +351,8 @@
         <div class="field"><label for="cEmail">E-Mail</label><input id="cEmail" type="email"></div>
         <div class="field"><label for="cPhone">Telefon</label><input id="cPhone"></div>
         <div class="field"><label for="cTags">Tags (kommagetrennt)</label><input id="cTags" placeholder="z. B. Enterprise, DACH, KI"></div>
+        <details id="contactHistory" class="field full" hidden></details>
+        <div class="field full"><label for="cAddress">Anschrift · Änderungen ersetzen alle importierten Adressen durch eine gemeinsame Anschrift</label><textarea id="cAddress" rows="3"></textarea></div>
         <div class="field full"><label for="cNotes">Notizen</label><textarea id="cNotes" rows="3"></textarea></div>
       </div>
       <div class="dlg-foot">
@@ -396,7 +407,7 @@
       <div class="collab-box">
         <h3>3. Snapshot-Link (URL-Hash + Gzip)</h3>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
-          <button id="btnShareHash" class="btn primary sm">Snapshot-Link kopieren</button>
+          <button id="btnShareHash" class="btn primary sm">Link mit Kopie aller CRM-Daten erstellen</button>
           <input id="shareHashOut" aria-label="Freigabelink" type="text" readonly style="flex:1;padding:6px 10px;border:1px solid var(--edge);border-radius:8px;font-family:var(--mono);font-size:12px;">
         </div>
       </div>
@@ -414,7 +425,7 @@
           <button id="btnExpDealsCsv" class="btn primary sm">Alle Deals als CSV</button>
           <button id="btnExpContactsCsv" class="btn sm">Alle Kontakte als CSV</button>
           <button id="btnExpVcard" class="btn sm">Alle Kontakte als vCard</button>
-          <button type="button" class="btn sm" data-file="fileVcard">vCard (.vcf) importieren</button><input id="fileVcard" type="file" accept=".vcf,text/vcard" hidden>
+          <p>vCard-Import übernimmt Name, Firma, Rolle, erste E-Mail, erstes Telefon, Anschriften und Notiz. Weitere Felder und doppelte Kontakte werden übersprungen. Originaldatei aufbewahren.</p><button type="button" class="btn sm" data-file="fileVcard">vCard (.vcf) importieren</button><input id="fileVcard" type="file" accept=".vcf,text/vcard" hidden>
         </div>
       </div>
       <div class="collab-box">
@@ -581,7 +592,7 @@
       return false
     }
     window.addEventListener("beforeunload",e=>{if(writeFailed){e.preventDefault();e.returnValue=""}});
-    async function saveData(data){
+    async function saveData(data,replace=false){
       const backup=LS_KEY,recovery=backup+":recovery";
       let db,old;
       try{old=localStorage.getItem(recovery)}catch{}
@@ -590,7 +601,15 @@
         await new Promise((resolve,reject)=>{
           const tx=db.transaction(STORE,"readwrite");
           tx.oncomplete=resolve;tx.onerror=tx.onabort=()=>reject(tx.error);
-          tx.objectStore(STORE).put({key:"current",data})
+          const store=tx.objectStore(STORE);
+          store.get("current").onsuccess=e=>{
+            const latest=e.target.result?.data;
+            if(!replace&&latest&&data===state){
+              const count=mergeCrm(latest,false);
+              if(count)renderAll()
+            }
+            store.put({key:"current",data:data===state||replace?data:state})
+          }
         });
         try{if(old&&localStorage.getItem(recovery)===old)localStorage.removeItem(recovery)}catch{}
         return writeResult(true)
@@ -653,13 +672,13 @@
     let activeView = "pipeline";
     let saveTimer = null;
 
-    function markDirty(broadcast = true) {
+    function markDirty(broadcast = true,replace=false) {
       state.updatedAt = Date.now();
       const pill = $("#saveStatus");
       pill.className = "pill"; pill.innerHTML = '<span class="dot"></span>Speichere...';
       clearTimeout(saveTimer);
       saveTimer = setTimeout(async () => {
-        if(!await saveData(state))return;
+        if(!await saveData(state,replace))return;
         pill.className = "pill ok"; pill.innerHTML = '<span class="dot"></span>Lokal gespeichert';
       }, 200);
       if (broadcast) broadcastState();
@@ -744,7 +763,8 @@
         const activities=state.activities.filter(x=>associated(x)&&!x.done);
         const btn=document.createElement("button");btn.type="button";btn.className="btn";
         btn.style.cssText="text-align:left;white-space:pre-line;overflow-wrap:anywhere;display:block;height:auto";
-        btn.textContent=firm+"\n"+people.map(c=>c.name).join(", ")+"\n"+deals.length+" Deals · "+activities.length+" offene Aktivitäten\nPrognose "+fmtEur.format(weighted);
+        btn.textContent=firm+"\n"+people.map(c=>c.name).join(", ")+"\n"+deals.length+(deals.length===1?" Deal":" Deals")+" · "+activities.length+(activities.length===1?" offene Aktivität":" offene Aktivitäten")+"\nPrognose "+fmtEur.format(weighted);
+        btn.setAttribute("aria-label","Geschäfte der Firma anzeigen · "+firm);
         btn.onclick=()=>{company.value=firm;company.onchange();$('[data-view="pipeline"]').click();company.focus()};
         area.append(btn)
       }
@@ -757,7 +777,7 @@
       rows.forEach(c => {
         const dCount = state.deals.filter(d => d.contactId === c.id).length;
         const tags = (c.tags || []).map(t => '<span class="tag-chip">' + esc(t) + '</span>').join("");
-        html += '<tr><td><strong>' + esc(c.name) + '</strong><div style="font-size:12.5px;color:var(--sub);">' + esc(c.role) + '</div></td>' +
+        html += '<tr><td><strong>' + esc(c.name) + (conflictsOn(c)?' · Konflikt prüfen':'')+'</strong><div style="font-size:12.5px;color:var(--sub);">' + esc(c.role) + '</div></td>' +
           '<td>' + esc(c.company) + '</td>' +
           '<td style="font-size:13px;">' + esc(c.email) + '<br><span style="color:var(--sub);">' + esc(c.phone) + '</span></td>' +
           '<td>' + tags + '</td><td>' + dCount + '</td>' +
@@ -766,6 +786,9 @@
       if (!rows.length) html += '<tr><td colspan="6" style="text-align:center;color:var(--sub);padding:24px;">Keine Kontakte gefunden.</td></tr>';
       html += "</tbody>";
       $("#contactsTable").innerHTML = html;
+      const table=$("#contactsTable");
+      for(const row of table.tBodies[0]?.rows||[])for(const cell of row.cells)
+        if(cell.colSpan===1)cell.dataset.column=table.tHead?.rows[0].cells[cell.cellIndex]?.textContent||"";
       $$("[data-edit-contact]").forEach(b => b.onclick = () => openContactDialog(contactById(b.dataset.editContact)));
     }
 
@@ -781,7 +804,7 @@
         const div = document.createElement("div");
         div.className = "act-item" + (a.done ? " done" : "") + (isOverdue ? " overdue" : "");
         div.innerHTML =
-          '<input type="checkbox" ' + (a.done ? "checked" : "") + ' aria-label="Erledigt" style="margin-top:4px;width:18px;height:18px;accent-color:var(--brand);">' +
+          '<input type="checkbox" ' + (a.done ? "checked" : "") + ' aria-label="Aktivität „'+esc(a.title)+'“ als erledigt markieren" style="margin-top:4px;width:18px;height:18px;accent-color:var(--brand);">' +
           '<div style="flex:1;">' +
             '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">' +
               '<span class="tag-chip">' + esc(a.type) + '</span>' +
@@ -790,9 +813,9 @@
             '</div>' +
             '<div style="font-size:12.5px;color:var(--sub);margin-top:3px;">' + esc(c ? c.name + " (" + c.company + ")" : "Allgemein") + ' · Fällig: ' + esc(a.due || "-") + '</div>' +
           '</div>' +
-          '<button class="btn sm danger">Löschen</button>';
+          '<button class="btn sm danger" aria-label="Aktivität „'+esc(a.title)+'“ löschen">Löschen</button>';
         div.querySelector("input").onchange = (e) => { a.done = e.target.checked; a.updatedAt = Date.now(); markDirty(); renderAll(); };
-        div.querySelector("button").onclick = () => { removal(state,"activities",a);state.activities = state.activities.filter(x => x.id !== a.id); markDirty(); renderAll(); };
+        div.querySelector("button").onclick = () => { if(!confirm("Aktivität „"+a.title+"“ löschen?"))return;removal(state,"activities",a);state.activities = state.activities.filter(x => x.id !== a.id); markDirty(); renderAll(); };
         host.appendChild(div);
       });
       if (!sorted.length) host.innerHTML = '<p style="color:var(--sub);">Keine Aktivitäten geplant.</p>';
@@ -883,18 +906,20 @@
       }
     }
     const labels={title:"Bezeichnung",stage:"Phase",amount:"Betrag",probability:"Abschlusschance",contactId:"Kontakt",closeDate:"Abschlussdatum",notes:"Notizen"};
-    const fieldName=key=>labels[key];
-    const validEdit=({key,value})=>Object.hasOwn(labels,key)&&(key==="probability"?value===null||Number.isFinite(value)&&value>=0&&value<=100:
+    const contactLabels={name:"Name",company:"Firma",role:"Rolle",email:"E-Mail",phone:"Telefon",tags:"Schlagwörter",notes:"Notizen",addressLines:"Anschrift"};
+    const allLabels={...labels,...contactLabels};
+    const fieldName=key=>allLabels[key];
+    const validEdit=({key,value})=>Object.hasOwn(allLabels,key)&&(["tags","addressLines"].includes(key)?Array.isArray(value)&&value.every(v=>typeof v==="string"):key==="probability"?value===null||Number.isFinite(value)&&value>=0&&value<=100:
       key==="amount"?Number.isFinite(value)&&value>=0:key==="stage"?STAGES.some(x=>x.id===value):typeof value==="string");
     const describe=({key,value})=>key==="amount"?fmtEur.format(value):key==="stage"?stageById(value).name:key==="contactId"?contactById(value)?.name||value:value??"Phasenwert";
     function materialize(deal){
-      for(const field of Object.keys(labels)){
+      for(const field of Object.keys(allLabels)){
         const end=heads(deal,field).at(-1);
         if(end)deal[field]=end.value
       }
       return deal
     }
-    const conflictsOn=d=>Object.keys(labels).some(k=>disputed(heads(d,k)));
+    const conflictsOn=d=>Object.keys(allLabels).some(k=>disputed(heads(d,k)));
     let editingDeal=null;
     function openDealDialog(deal = null) {
       editingDeal=structuredClone(deal);
@@ -902,7 +927,7 @@
         const current=state.deals.find(d=>d.id===deal.id);
         if(!current)return toast("Dieser Deal wurde inzwischen gelöscht.");
         if(!confirm("Wert übernehmen? Nicht gespeicherte Eingaben im Dialog werden verworfen."))return;
-        recordEdit(current,deal,key,value);materialize(current);current.updatedAt=Date.now();
+        recordEdit(current,editingDeal,key,value);materialize(current);current.updatedAt=Date.now();
         markDirty();renderAll();$("#dealDialog").close();toast("Konfliktentscheidung gespeichert.")
       });
       fillContactSelect($("#dContact"));
@@ -919,7 +944,20 @@
       $("#btnDelDeal").classList.toggle("hidden", !deal);
       $("#dealDialog").showModal();
     }
+    let editingContact=null;
+    const validAddress=line=>/^ADR(?:;[^:\r\n]*)?:[^\r\n]*$/i.test(line);
+    const displayAddress=row=>(row?.addressLines||[]).filter(validAddress).map(line=>
+      line.slice(line.indexOf(":")+1).replace(/\\([nN\\;,])|;/g,(_,v)=>v?v.toLowerCase()==="n"?"\n":v:"\n").trim()).join("\n\n");
     function openContactDialog(c = null) {
+      editingContact=structuredClone(c);
+      $("#cAddress").value=displayAddress(c);
+      buildHistory($("#contactHistory"),c||{},(key,value)=>{
+        const current=contactById(c.id);
+        if(!current)return toast("Dieser Kontakt wurde inzwischen gelöscht.");
+        if(!confirm("Wert übernehmen? Nicht gespeicherte Eingaben im Dialog werden verworfen."))return;
+        recordEdit(current,editingContact,key,value);materialize(current);current.updatedAt=Date.now();
+        markDirty();renderAll();$("#contactDialog").close();toast("Konfliktentscheidung gespeichert.")
+      });
       $("#contactDlgTitle").textContent = c ? "Kontakt bearbeiten" : "Neuer Kontakt";
       $("#cId").value = c ? c.id : "";
       $("#cName").value = c ? c.name : "";
@@ -939,12 +977,13 @@
       const a = document.createElement("a"); a.href = url; a.download = name; a.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     }
+    const encodeCard=v=>String(v||"").replace(/\\/g,"\\\\").replace(/\r\n?|\n/g,"\\n").replace(/([,;])/g,"\\$1");
     function exportVcard(){
-      const encode=v=>String(v||"").replace(/\\/g,"\\\\").replace(/\r\n?|\n/g,"\\n").replace(/([,;])/g,"\\$1");
+      const encode=encodeCard;
       const vcf=state.contacts.map(c=>[
-        "BEGIN:VCARD","VERSION:3.0","UID:"+encode(c.id),"FN:"+encode(c.name),"N:"+encode(c.name)+";;;;",
+        "BEGIN:VCARD","VERSION:3.0","UID:"+encode(c.vcardUid||c.id),"FN:"+encode(c.name),"N:"+encode(c.name)+";;;;",
         "ORG:"+encode(c.company),"TITLE:"+encode(c.role),"EMAIL:"+encode(c.email),"TEL:"+encode(c.phone),
-        "NOTE:"+encode(c.notes),"END:VCARD"
+        ...(c.addressLines||[]).filter(validAddress),"NOTE:"+encode(c.notes),"END:VCARD"
       ].join("\r\n")).join("\r\n");
       download("crm-kontakte.vcf",vcf,"text/vcard;charset=utf-8");
     }
@@ -962,7 +1001,7 @@
         if(state.contacts.some(c=>external&&(c.id===external||c.vcardUid===external)||email&&c.email?.toLowerCase()===email.toLowerCase()&&c.name===name)){
           duplicates++;continue
         }
-        state.contacts.push({id:"c-"+uid().slice(0,6),vcardUid:external,name,company:get("ORG")||"Unbekannt",role:get("TITLE"),email,phone:get("TEL"),tags:["vCard-Import"],notes:get("NOTE"),updatedAt:Date.now()});
+        state.contacts.push({id:"c-"+uid().slice(0,6),vcardUid:external,addressLines:block.split(/\r?\n/).filter(validAddress),name,company:get("ORG")||"Unbekannt",role:get("TITLE"),email,phone:get("TEL"),tags:["vCard-Import"],notes:get("NOTE"),updatedAt:Date.now()});
         added++
       }
       if(added){markDirty();renderAll()}
@@ -1023,13 +1062,16 @@
         if(new Set(rows.map(x=>x.id)).size!==rows.length)throw Error("Doppelte Kennung")
       }
     }
-    function mergeCrm(inc){
+    function mergeCrm(inc,write=true){
       validateCrm(inc);
-      for(const d of inc.deals)if(d.edits)revisions([],d.edits);
+      for(const [list,fields] of [[inc.deals,labels],[inc.contacts,contactLabels]]){
+        for(const row of list)if(row.edits&&revisions([],row.edits).some(edit=>!Object.hasOwn(fields,edit.key)))throw Error("Falscher Feldtyp")
+      }
+      for(const row of inc.contacts)if(row.addressLines&&!validEdit({key:"addressLines",value:row.addressLines}))throw Error("Ungültige Adresse");
       const sync=applyRemovals(state,inc,["deals","contacts","activities"]);
       state=sync.ours;inc=sync.theirs;
-      const n = sync.count+mergeById(state.contacts, inc.contacts) + mergeDeals(state.deals, inc.deals) + mergeById(state.activities, inc.activities);
-      state.updatedAt = Date.now(); saveData(state); return n;
+      const n = sync.count+mergeDeals(state.contacts, inc.contacts) + mergeDeals(state.deals, inc.deals) + mergeById(state.activities, inc.activities);
+      state.updatedAt = Date.now(); if(write)saveData(state); return n;
     }
 
     async function encodeHash(obj) {
@@ -1053,7 +1095,10 @@
         if (isGz && "DecompressionStream" in window) { const ds = new DecompressionStream("gzip"); const w = ds.writable.getWriter(); w.write(bytes); w.close(); text = await new Response(ds.readable).text(); }
         else text = new TextDecoder().decode(bytes);
         const parsed = JSON.parse(text);
-        if (parsed && Array.isArray(parsed.deals)) { state = parsed; history.replaceState(null, "", location.pathname + location.search); toast("CRM-Snapshot geladen."); return true; }
+        validateCrm(parsed);
+        if(!confirm("Alle CRM-Daten aus dem Link lokal speichern und vorhandene Daten ersetzen? Vorher bei Bedarf ein JSON-Backup sichern."))return false;
+        if(!await saveData(parsed,true))return false;
+        state=parsed;history.replaceState(null,"",location.href.split("#")[0]);toast("CRM-Daten lokal gespeichert.");return true;
       } catch {}
       return false;
     }
@@ -1105,14 +1150,27 @@
       const tags = $("#cTags").value.split(",").map(s => s.trim()).filter(Boolean);
       const item = { id, name: $("#cName").value.trim(), company: $("#cCompany").value.trim(), role: $("#cRole").value.trim(), email: $("#cEmail").value.trim(), phone: $("#cPhone").value.trim(), tags, notes: $("#cNotes").value.trim(), updatedAt: Date.now() };
       const idx = state.contacts.findIndex(c => c.id === id);
-      if(idx<0&&state.removals?.some(m=>m.scope==="contacts"&&m.id===id&&m.removed)){
+      item.addressLines=editingContact?.addressLines||[];
+      const address=$("#cAddress").value;
+      if(address!==displayAddress(editingContact))item.addressLines=address.trim()?["ADR:;;"+encodeCard(address)+";;;;"]:[];
+      if(idx<0&&editingContact){
         keepConflict("contacts",item);return toast("Gelöschter Eintrag. Bearbeitung als Konfliktkopie gesichert.")
       }
-      if (idx >= 0) state.contacts[idx] = item; else state.contacts.push(item);
+      if(idx>=0){
+        const current=state.contacts[idx],base=editingContact||current;
+        for(const key of Object.keys(contactLabels)){
+          const value=base[key]??(Array.isArray(item[key])?[]:"");
+          if(JSON.stringify(value)!==JSON.stringify(item[key]))recordEdit(current,base,key,item[key])
+        }
+        materialize(current);current.updatedAt=Date.now();
+        if(conflictsOn(current))toast("Parallele Eingaben. Im Kontakt die Fassungen vergleichen.")
+      }else state.contacts.push(item);
       markDirty(); renderAll(); $("#contactDialog").close();
     };
     $("#btnDelContact").onclick = () => {
       const id=$("#cId").value;if(state.deals.some(x=>x.contactId===id)||state.activities.some(x=>x.contactId===id))return toast("Verknüpfte Geschäfte und Aktivitäten zuerst neu zuordnen");
+      if(!contactById(id))return toast("Kontakt bereits gelöscht.");
+      if(!confirm("Kontakt „"+contactById(id).name+"“ löschen?"))return;
       removal(state,"contacts",state.contacts.find(x=>x.id===$("#cId").value));
       state.contacts = state.contacts.filter(c => c.id !== $("#cId").value);
       markDirty(); renderAll(); $("#contactDialog").close();
@@ -1126,6 +1184,7 @@
     };
     $("#activityForm").onsubmit = (e) => {
       e.preventDefault();
+      if(!contactById($("#aContact").value))return toast("Kontakt nicht mehr vorhanden. Bitte die Aktivität erneut öffnen.");
       state.activities.push({ id: "a-" + uid().slice(0, 6), type: $("#aType").value, title: $("#aTitle").value.trim(), contactId: $("#aContact").value, due: $("#aDue").value, done: false, updatedAt: Date.now() });
       markDirty(); renderAll(); $("#activityDialog").close();
     };
@@ -1238,7 +1297,7 @@
         report(again);(create.disabled?respond:create).focus()
       }
     }
-    $("#btnShareHash").onclick = async () => { const url = location.origin + location.pathname + await encodeHash(state); $("#shareHashOut").value = url; try { await navigator.clipboard.writeText(url); toast("Link kopiert!"); } catch { toast("Link erstellt."); } };
+    $("#btnShareHash").onclick = async () => { const url = location.href.split("#")[0] + await encodeHash(state); $("#shareHashOut").value = url; try { await navigator.clipboard.writeText(url); toast("Link kopiert!"); } catch { toast("Link erstellt."); } };
 
     $("#btnExpDealsCsv").onclick = () => {
       const lines = ["Deal;Unternehmen;Phase;Volumen;Abschluss", ...state.deals.map(d => { const c = contactById(d.contactId); return [d.title, c ? c.company : "", stageById(d.stage).name, d.amount, d.closeDate].join(";"); })];
@@ -1252,9 +1311,9 @@
     $("#fileVcard").onchange = async (e) => { const f = e.target.files[0]; if (!f) return; importVcard(await f.text()); e.target.value = ""; $("#dataDialog").close(); };
     $("#btnExpJson").onclick = () => download("crm-pipeline-desk.json", JSON.stringify(state, null, 2), "application/json");
     $("#fileJsonReplace").onchange = async (e) => { const f = e.target.files[0]; if (!f) return; try { const p = JSON.parse(await f.text()); validateCrm(p);if(!confirm("Aktuellen CRM-Bestand vollständig ersetzen?"))return;
-      const previous=state;try{state=p;renderAll()}catch(error){state=previous;renderAll();throw error}markDirty(); toast("CRM geladen."); $("#dataDialog").close(); } catch (err) { toast("Fehler: " + err.message); } e.target.value = ""; };
+      const previous=state;try{state=p;renderAll()}catch(error){state=previous;renderAll();throw error}markDirty(true,true); toast("CRM geladen."); $("#dataDialog").close(); } catch (err) { toast("Fehler: " + err.message); } e.target.value = ""; };
     $("#fileJsonMerge").onchange = async (e) => { const f = e.target.files[0]; if (!f) return; try { const n = mergeCrm(JSON.parse(await f.text())); renderAll(); toast(n + " Einträge zusammengeführt."); $("#dataDialog").close(); } catch (err) { toast("Fehler: " + err.message); } e.target.value = ""; };
-    $("#btnResetSample").onclick = () => { if(!confirm("CRM-Bestand durch Beispiele ersetzen?"))return;state = createSampleCrm(); markDirty(); renderAll(); toast("Beispieldaten geladen."); $("#dataDialog").close(); };
+    $("#btnResetSample").onclick = () => { if(!confirm("CRM-Bestand durch Beispiele ersetzen?"))return;state = createSampleCrm(); markDirty(true,true); renderAll(); toast("Beispieldaten geladen."); $("#dataDialog").close(); };
 
     (async () => {
       const fromHash = await tryLoadHash();
