@@ -2,7 +2,7 @@
 const assert=require('node:assert/strict'),pw=require('playwright'),fs=require('node:fs'),path=require('node:path'),os=require('node:os'),{pathToFileURL}=require('node:url')
 const dir=fs.mkdtempSync(path.join(os.tmpdir(),'offline-test-')),src=fs.readFileSync(path.resolve(__dirname,'../index.html'),'utf8'),file=path.join(dir,'index.html'),url=pathToFileURL(file).href
 const errors=[],requests=[]
-const hooks='get state(){return state},chance,pipeline,renderAll,markDirty,attach:setupRtc'
+const hooks='importVcard,exportVcard,saveData,get state(){return state},chance,pipeline,renderAll,markDirty,attach:setupRtc'
 const cut=src.lastIndexOf('})();',src.indexOf('// Native Schaltflächen')-1)
 assert.ok(cut>0)
 fs.writeFileSync(file,src.slice(0,cut)+'\nwindow.testApi={'+hooks+'};\n'+src.slice(cut))
@@ -60,6 +60,18 @@ async function main(engine){
  assert.match(await txt('#pipeKpis'),/400/);assert.match(await txt('#dashKpis'),/400/)
  await p.waitForTimeout(300);await p.reload();await p.waitForFunction(()=>testApi.state.deals.length===2)
 
+ const vcard=p.waitForEvent('download')
+ const size=await p.evaluate(()=>{
+   testApi.state.contacts[0].notes='A, B;\nTest'
+   testApi.exportVcard();return testApi.state.contacts.length
+ })
+ const vc=fs.readFileSync(await (await vcard).path(),'utf8')
+ assert.deepEqual(await p.evaluate(vc=>{
+  testApi.state.contacts=[]
+  testApi.importVcard(vc);testApi.importVcard(vc)
+  return [testApi.state.contacts.length,testApi.state.contacts[0].notes]
+ },vc),[size,'A, B;\nTest'])
+
  if(engine==='chromium'){
   const host=await page('rtc'),guest=await page('rtc')
   const connect=async()=>{
@@ -90,6 +102,17 @@ async function main(engine){
   for(const p of [host,guest])await p.evaluate(()=>peer.close())
  }
 
+ // Testdoubles for both storage backends, scoped to this temporary page.
+ const denied=await page()
+ await denied.evaluate(async()=>{
+   const fail=()=>{throw new DOMException('Test','QuotaExceededError')}
+   IDBDatabase.prototype.transaction=fail
+   Storage.prototype.setItem=fail
+   await testApi.saveData(testApi.state)
+ })
+ assert.ok(await denied.isVisible('#writeProblem'))
+ assert.doesNotMatch(await denied.locator('body').innerText(),/Lokal gespeichert/)
+ await denied.context().close()
  assert.deepEqual(errors,[]);assert.deepEqual(requests,[])
  console.log(engine,'OK')
  }finally{await browser.close()}
