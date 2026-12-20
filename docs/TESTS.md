@@ -74,3 +74,5 @@ Lokal geöffnete Dateien gleichen den gemeinsam gespeicherten Stand beim Aktivie
 ### Kennzahlen
 
 Die Browserprobe prüft die Kennzahlen für null, einen und mehrere Abschlüsse sowie die Einzahl bei offenen Deals und Follow-ups. Der native Firmenfilter wird mit 320 Pixel Breite verwendet, inklusive Rückkehr zu allen Firmen.
+
+Die zusätzliche Bedienprobe setzt das Beispielgeschäft von AlpenMed Systems auf „Gewonnen“. Der Firmenfilter muss in Pipeline und Dashboard genau einen Abschluss über 31.000 Euro und „1 Deal gesamt“ ergeben. Anschließend wird ein synthetischer Kontakt ohne Geschäft angelegt. Die Prüfung kontrolliert die Nullanzeige und wechselt zurück zur Gesamtansicht mit mehreren Geschäften. Beide Browser verwenden 320 und 390 Pixel Breite.
