@@ -227,6 +227,8 @@
       .table-scroll td::before{display:block;content:attr(data-column);font-size:.875em;font-weight:600;color:var(--sub)}
       .table-scroll td>div{flex-wrap:wrap!important;justify-content:flex-start!important}
     }
+      #funnelSvgHost{overflow-x:auto;min-width:0}
+    #funnelSvgHost svg{display:block;min-width:270px;max-width:380px;margin-inline:auto}
   </style>
 </head>
 <body>
@@ -306,7 +308,7 @@
       <div id="dashKpis" class="kpi-grid"></div>
       <div class="card">
         <h3 style="margin:0 0 12px;">Vertriebs-Funnel nach Phase (Volumen &amp; Deal-Anzahl)</h3>
-        <div id="funnelSvgHost"></div>
+        <div id="funnelSvgHost" tabindex="0" role="region" aria-label="Umsatz und Anzahl pro Phase"></div>
       </div>
     </section>
   </main>
@@ -844,14 +846,15 @@
         return { ...st, count: list.length, sum: list.reduce((a, d) => a + Number(d.amount || 0), 0) };
       });
       const maxSum = Math.max(...stageData.map(s => s.sum), 1);
-      const W = 820, H = 260, rowH = 44;
+      const W=270,H=stageData.length*66,rowH=66;
       let svg = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Vertriebs-Funnel" style="width:100%;height:auto;">';
       stageData.forEach((s, i) => {
-        const y = 16 + i * rowH;
-        const barW = Math.max(24, (s.sum / maxSum) * 480);
-        svg += '<text x="14" y="' + (y + 22) + '" fill="#221e32" font-size="13" font-weight="700">' + esc(s.name) + ' (' + s.count + ')</text>';
-        svg += '<rect x="170" y="' + (y + 6) + '" width="' + barW + '" height="24" rx="6" fill="' + s.color + '" opacity="0.9"/>';
-        svg += '<text x="' + (182 + barW) + '" y="' + (y + 23) + '" fill="#221e32" font-size="13" font-weight="700">' + fmtEur.format(s.sum) + '</text>';
+        const y=4+i*rowH;
+        const barW=Math.max(0,(s.sum/maxSum)*262);
+        svg+='<text x="4" y="'+(y+14)+'" fill="var(--ink)" font-size="13" font-weight="700">'+esc(s.name)+' ('+s.count+')</text>';
+        svg+='<text x="266" y="'+(y+33)+'" text-anchor="end" fill="var(--ink)" font-size="13">'+fmtEur.format(s.sum)+'</text>';
+        svg+='<rect x="4" y="'+(y+40)+'" width="262" height="10" rx="5" fill="var(--edge)"/>';
+        svg+='<rect x="4" y="'+(y+40)+'" width="'+barW+'" height="10" rx="5" fill="'+s.color+'"/>';
       });
       svg += "</svg>";
       $("#funnelSvgHost").innerHTML = svg;
