@@ -13,7 +13,10 @@ async function main(engine){
   await c.route(/^https?:/,r=>r.abort())
   const p=await c.newPage();p.setDefaultTimeout(5000)
   p.on('pageerror',e=>errors.push(String(e)))
-  p.on('request',r=>{if(/^https?:/.test(r.url()))requests.push(r.url())})
+  p.on('request',r=>{
+   if(profile==='origin'&&r.isNavigationRequest()&&r.url()==='https://probe.invalid/')return
+   if(/^https?:/.test(r.url()))requests.push(r.url())
+  })
   p.on('dialog',d=>d.dismiss())
   if(profile==='absent')await p.addInitScript(()=>{
     Object.defineProperty(window,'toolManager',{value:undefined})
@@ -25,7 +28,13 @@ async function main(engine){
     if(mode!=='chrome')Object.defineProperty(window,'toolManager',{value:{registerTool:t=>registered.push(['draft',t])}})
     if(mode!=='draft')Object.defineProperty(document,'modelContext',{value:{registerTool:t=>registered.push(['chrome',t])}})
   },profile)
-  await p.goto(url);await p.waitForTimeout(150)
+  if(profile==='origin'){
+   // Ausschließlich lokal abgefangener gemeinsamer Ursprung. WebKit isoliert
+   // BroadcastChannel bei Datei-URLs, auch wenn beide Tabs die Datenbank teilen.
+   await p.route('https://probe.invalid/',r=>r.fulfill({path:file,contentType:'text/html; charset=utf-8'}))
+   await p.goto('https://probe.invalid/')
+  }else await p.goto(url)
+  await p.waitForTimeout(150)
   assert.ok(await p.evaluate(()=>!!window.testApi),errors.join('\n'))
   return p
  }
@@ -60,6 +69,13 @@ async function main(engine){
  await visual.click('[data-view=dashboard]')
  for(const width of [320,390,1366])for(const colorScheme of ['dark','light']){
   await visual.setViewportSize({width,height:820});await visual.emulateMedia({colorScheme})
+  assert.ok(await visual.locator('#funnelSvgHost').evaluate(host=>{
+   const rect=host.getBoundingClientRect()
+   return host.scrollWidth===host.clientWidth&&Array.from(host.querySelectorAll('text')).every(t=>{
+    const area=t.getBoundingClientRect()
+    return area.left>=rect.left-.1&&area.right<=rect.right+.1
+   })
+  }))
   const labels=await visual.locator('#funnelSvgHost svg text').evaluateAll(nodes=>nodes.map(el=>{
    const style=getComputedStyle(el)
    return [style.fill,parseFloat(style.fontSize)*el.getScreenCTM().a,style.color]
@@ -354,6 +370,53 @@ async function main(engine){
  assert.ok(await denied.isVisible('#writeProblem'))
  assert.doesNotMatch(await denied.locator('body').innerText(),/Lokal gespeichert/)
  await denied.context().close()
+ for(const width of [320,390]){
+  const context=await browser.newContext({hasTouch:true,viewport:{width,height:820},reducedMotion:'reduce'})
+  const user=await page('',context)
+  const open=async p=>{await p.click('[data-view=activities]');await p.waitForSelector('[data-activity]')}
+  await open(user)
+  const records=async p=>Object.fromEntries(await p.evaluate(()=>testApi.state.activities.map(a=>[a.id,a.done])))
+  const expected=await records(user)
+  await user.evaluate(()=>{window.toggles=0;document.addEventListener('change',e=>{if(e.target.hasAttribute('data-activity'))toggles++},true)})
+  let count=0
+  for(const id of ['a-3','a-4','a-1','a-2']){
+   const box=user.locator('[data-activity="'+id+'"]')
+   for(const pause of [450,400,0,350]){
+    const label=await box.getAttribute('aria-label')
+    assert.ok(label.endsWith(expected[id]?'wieder öffnen':'als erledigt markieren'))
+    await user.getByRole('checkbox',{name:label,exact:true}).tap()
+    expected[id]=!expected[id]
+    if(pause)await user.waitForTimeout(pause)
+    assert.equal(await user.evaluate(()=>toggles),++count)
+    assert.equal(await box.isChecked(),expected[id])
+    assert.deepEqual(await records(user),expected)
+   }
+  }
+  const other=await page('',context)
+  await open(other)
+  await Promise.all([user.tap('[data-activity="a-3"]'),other.tap('[data-activity="a-4"]')])
+  expected['a-3']=true;expected['a-4']=false
+  const converged=client=>client.waitForFunction(()=>testApi.state.activities.find(x=>x.id==='a-3').done&&!testApi.state.activities.find(x=>x.id==='a-4').done)
+  if(engine==='chromium')for(const client of [user,other])await converged(client)
+  await user.waitForTimeout(650)
+  for(const client of [user,other]){
+   await client.reload();await open(client)
+   assert.deepEqual(await records(client),expected)
+  }
+  if(engine==='webkit'){
+   const a=await page('origin',context),b=await page('origin',context)
+   await open(a);await open(b)
+   await a.tap('[data-activity="a-3"]')
+   await b.waitForFunction(()=>testApi.state.activities.find(x=>x.id==='a-3').done)
+   await b.tap('[data-activity="a-4"]')
+   await converged(a);await converged(b)
+  }
+  const dl=other.waitForEvent('download')
+  await other.click('#btnData');await other.click('#btnExpJson')
+  const rows=JSON.parse(fs.readFileSync(await (await dl).path(),'utf8')).activities
+  assert.deepEqual(Object.fromEntries(rows.map(a=>[a.id,a.done])),expected)
+  await context.close()
+ }
  assert.deepEqual(errors,[]);assert.deepEqual(requests,[])
  console.log(engine,'OK')
  }finally{await browser.close()}

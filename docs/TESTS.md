@@ -62,3 +62,7 @@ Mit Node.js und Playwright, installierten Browsern Chromium und WebKit, node tes
 Die Beschriftung jeder Phase und ihr Betrag stehen in eigenen Zeilen. Schriftfarbe und Diagrammgröße halten die Auswertung auch im Dunkelmodus und bei schmalen Ansichten lesbar.
 
 Mit Node.js und Playwright, installierten Browsern Chromium und WebKit, node tests/verify.cjs im Projektordner ausführen. Die Prüfung verwendet eine temporäre Kopie mit lokalem Testzugriff, getrennte Browserkontexte und synthetische Daten. Die WebMCP-Profile werden durch Testdoubles bereitgestellt. Der Chromium-Test koppelt zwei isolierte Browserkontexte per WebRTC ohne externe ICE-Server. Die Prüfung ersetzt keine Abnahme auf physischen Geräten.
+
+## Aktivitäten nach dem Umsortieren zuverlässig wieder öffnen
+
+Jedes Kontrollkästchen bleibt beim Umsortieren bei seiner Aktivität. Der zugängliche Name nennt die Folgerichtung. Die Tests decken alle vier Beispiele mit schnellen und zeitversetzten Wechseln, zwei Tabs, Reload und JSON ab. Der Trichter passt bei 320 Pixeln in die verfügbare Breite.
