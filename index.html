@@ -107,6 +107,8 @@
 
     .act-item { display: flex; align-items: flex-start; gap: 12px; padding: 12px; border: 1px solid var(--edge); border-radius: 10px; margin-bottom: 8px; background: var(--surface); }
     .act-item.done { background:var(--bg);color:var(--ink) }
+    .act-toggle { display:grid;place-items:center;min-width:44px;min-height:44px;margin:-8px;cursor:pointer }
+    .act-toggle input { width:20px;height:20px;margin:0;accent-color:var(--brand);cursor:pointer }
     .act-item.done strong{text-decoration:line-through}
     .act-item.overdue { border-color:var(--brand); background:var(--surface);color:var(--ink) }
 
@@ -228,7 +230,7 @@
       .table-scroll td>div{flex-wrap:wrap!important;justify-content:flex-start!important}
     }
       #funnelSvgHost{overflow-x:auto;min-width:0}
-    #funnelSvgHost svg{display:block;min-width:270px;max-width:380px;margin-inline:auto}
+    #funnelSvgHost svg{display:block;min-width:260px;max-width:380px;margin-inline:auto}
   </style>
 </head>
 <body>
@@ -801,14 +803,15 @@
       const today=calendarDate();
       const sorted = [...state.activities].sort((a, b) => (a.done === b.done ? (a.due || "").localeCompare(b.due || "") : (a.done ? 1 : -1)));
       const host = $("#activitiesList");
-      host.innerHTML = "";
+      const boxes=new Map(Array.from(host.querySelectorAll("input"),box=>[box.dataset.activity,box]));
+      host.replaceChildren();
       sorted.forEach(a => {
         const c = contactById(a.contactId);
         const isOverdue = !a.done && a.due && a.due < today;
         const div = document.createElement("div");
         div.className = "act-item" + (a.done ? " done" : "") + (isOverdue ? " overdue" : "");
         div.innerHTML =
-          '<input type="checkbox" ' + (a.done ? "checked" : "") + ' aria-label="Aktivität „'+esc(a.title)+'“ als erledigt markieren" style="margin-top:4px;width:18px;height:18px;accent-color:var(--brand);">' +
+          '<label class="act-toggle"></label>' +
           '<div style="flex:1;">' +
             '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">' +
               '<span class="tag-chip">' + esc(a.type) + '</span>' +
@@ -818,9 +821,28 @@
             '<div style="font-size:12.5px;color:var(--sub);margin-top:3px;">' + esc(c ? c.name + " (" + c.company + ")" : "Allgemein") + ' · Fällig: ' + esc(a.due || "-") + '</div>' +
           '</div>' +
           '<button class="btn sm danger" aria-label="Aktivität „'+esc(a.title)+'“ löschen">Löschen</button>';
-        div.querySelector("input").onchange = (e) => { a.done = e.target.checked; a.updatedAt = Date.now(); markDirty(); renderAll(); };
+        // WebKit kann den Haken einer neu erzeugten Tabellenposition übernehmen.
+        // Die Checkbox gehört während des Umsortierens weiterhin derselben Aktivität.
+        const toggle=boxes.get(a.id)||document.createElement("input");
+        toggle.type="checkbox";toggle.dataset.activity=a.id;
+        toggle.name="activity-"+a.id;
+        toggle.setAttribute("aria-label","Aktivität „"+a.title+"“ "+(a.done?"wieder öffnen":"als erledigt markieren"));
+        div.querySelector(".act-toggle").append(toggle);
+        toggle.onchange = e => {
+          // Ein Speicherabgleich kann die Objekte auch ohne sichtbare Änderung ersetzen.
+          const box=e.currentTarget,focused=document.activeElement===box;
+          const item=state.activities.find(x=>x.id===box.dataset.activity);
+          if(!item){renderActivities();toast("Diese Aktivität wurde bereits entfernt.");return}
+          if(item.done===box.checked)return;
+          item.done=box.checked;
+          item.updatedAt=Math.max(Date.now(),(Number(item.updatedAt)||0)+1);
+          markDirty();
+          renderAll();
+          if(focused)Array.from(host.querySelectorAll("input")).find(x=>x.dataset.activity===item.id)?.focus()
+        };
         div.querySelector("button").onclick = () => { if(!confirm("Aktivität „"+a.title+"“ löschen?"))return;removal(state,"activities",a);state.activities = state.activities.filter(x => x.id !== a.id); markDirty(); renderAll(); };
         host.appendChild(div);
+        toggle.checked=!!a.done;
       });
       if (!sorted.length) host.innerHTML = '<p style="color:var(--sub);">Keine Aktivitäten geplant.</p>';
     }
