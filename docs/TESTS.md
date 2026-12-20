@@ -70,3 +70,7 @@ Jedes Kontrollkästchen bleibt beim Umsortieren bei seiner Aktivität. Der zugä
 ## Gespeicherte Änderungen zwischen lokalen Dateitabs übernehmen
 
 Lokal geöffnete Dateien gleichen den gemeinsam gespeicherten Stand beim Aktivieren und vor Ausgaben ab. Ein Änderungszeichen ermöglicht die Aktualisierung auch bei getrennten Browserkanälen. Geprüft sind Änderungen in beide Richtungen, parallele Aktivitäten, Export vor dem Neuladen und offene Entwürfe mit unabhängigen und widersprüchlichen Feldern.
+
+### Kennzahlen
+
+Die Browserprobe prüft die Kennzahlen für null, einen und mehrere Abschlüsse sowie die Einzahl bei offenen Deals und Follow-ups. Der native Firmenfilter wird mit 320 Pixel Breite verwendet, inklusive Rückkehr zu allen Firmen.
