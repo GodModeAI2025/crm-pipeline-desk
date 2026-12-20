@@ -10,6 +10,8 @@ Kontaktänderungen werden feldweise abgeglichen. Der Änderungsverlauf erlaubt d
 
 Geschäfte sind als Aktionen mit Zielbezug ausgezeichnet. Eingabetaste und Leertaste öffnen die Auswahl.
 
+Für Abschlussdaten und Wiedervorlagen zählen lokale Kalendertage. Auch kurz nach Mitternacht verwenden die Vorgaben denselben Tag wie die Anzeige.
+
 ## Lokal öffnen
 
 Die Datei `index.html` herunterladen und direkt in einem aktuellen Browser öffnen. Für den Start wird kein Server benötigt. Die Browserdaten hängen vom Profil und vom Speicherort ab. Dateistart und Website können getrennte Bestände haben. Vor einem Browserwechsel wichtige Daten separat sichern.

@@ -56,6 +56,14 @@ async function main(engine){
   await visitor.context().close();await leader.context().close()
  }
  const p=await page(),click=s=>p.locator(s).click(),fill=(s,v)=>p.locator(s).fill(v),val=s=>p.inputValue(s),txt=s=>p.locator(s).textContent()
+ const localDay=await page()
+ await localDay.clock.setFixedTime(new Date('2027-01-01T00:01:00+01:00'))
+ await localDay.click('#btnNewDeal')
+ assert.equal(await localDay.inputValue('#dClose'),'2027-01-31')
+ await localDay.keyboard.press('Escape')
+ await localDay.click('[data-view=activities]');await localDay.click('#btnNewActivity')
+ assert.equal(await localDay.inputValue('#aDue'),'2027-01-03')
+ await localDay.context().close()
  const actionPage=await page()
  for(const width of [320,1366]){
   await actionPage.setViewportSize({width,height:820})
