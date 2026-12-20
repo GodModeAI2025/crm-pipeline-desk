@@ -738,6 +738,8 @@
           const c = contactById(d.contactId);
           const card = document.createElement("div");
           card.className = "deal-card";card.dataset.dealId=d.id;
+          card.setAttribute("role","button");
+          card.setAttribute("aria-label","Geschäft bearbeiten · "+d.title);
           card.draggable = true;
           card.ondragstart = (e) => e.dataTransfer.setData("text/plain", d.id);
           card.onclick = () => openDealDialog(d);
@@ -1369,11 +1371,11 @@
     prepare(document);
     new MutationObserver(rs=>{if(rs.some(r=>[...r.addedNodes].some(n=>n.nodeType===1)))prepare(document)}).observe(document.body,{subtree:true,childList:true});
     document.addEventListener('keydown',e=>{
-      if(e.target.matches('[data-key-click]')&&['Enter',' '].includes(e.key)){e.preventDefault();e.target.click()}
+      if(!e.repeat&&!e.defaultPrevented&&e.target.matches('[data-key-click]')&&['Enter',' '].includes(e.key)){e.preventDefault();e.target.click()}
     });
     let last;
     document.addEventListener('click',e=>{if(!e.target.closest('dialog')) last=e.target.closest('button,[tabindex]')},true);
-    document.addEventListener('close',e=>{if(!document.querySelector('dialog[open]')&&last?.isConnected)last.focus()},true);
+    document.addEventListener('close',e=>{if(!document.querySelector('dialog[open]')&&last?.isConnected&&document.activeElement===document.body)last.focus()},true);
   })();
 </script>
 </body>
