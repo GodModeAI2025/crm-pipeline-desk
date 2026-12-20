@@ -66,3 +66,7 @@ Mit Node.js und Playwright, installierten Browsern Chromium und WebKit, node tes
 ## Aktivitäten nach dem Umsortieren zuverlässig wieder öffnen
 
 Jedes Kontrollkästchen bleibt beim Umsortieren bei seiner Aktivität. Der zugängliche Name nennt die Folgerichtung. Die Tests decken alle vier Beispiele mit schnellen und zeitversetzten Wechseln, zwei Tabs, Reload und JSON ab. Der Trichter passt bei 320 Pixeln in die verfügbare Breite.
+
+## Gespeicherte Änderungen zwischen lokalen Dateitabs übernehmen
+
+Lokal geöffnete Dateien gleichen den gemeinsam gespeicherten Stand beim Aktivieren und vor Ausgaben ab. Ein Änderungszeichen ermöglicht die Aktualisierung auch bei getrennten Browserkanälen. Geprüft sind Änderungen in beide Richtungen, parallele Aktivitäten, Export vor dem Neuladen und offene Entwürfe mit unabhängigen und widersprüchlichen Feldern.

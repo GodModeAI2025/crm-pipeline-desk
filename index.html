@@ -389,8 +389,8 @@
     <div class="dlg-head"><h2>Serverloser Team-Sync (4-Schichten-Modell)</h2><button class="btn sm" data-close>Schließen</button></div>
     <div class="dlg-body">
       <div class="collab-box">
-        <h3>1. Multi-Tab Echtzeit-Sync (BroadcastChannel)</h3>
-        <span class="pill ok"><span class="dot"></span>Kanal aktiv: crm-pipeline-desk-sync</span>
+        <h3>Abgleich zwischen Tabs</h3>
+        <p id="tabSyncHint"></p>
       </div>
       <div class="collab-box">
         <h3>Direktverbindung über WebRTC</h3>
@@ -596,7 +596,21 @@
       return false
     }
     window.addEventListener("beforeunload",e=>{if(writeFailed){e.preventDefault();e.returnValue=""}});
-    async function saveData(data,replace=false){
+    const fileMode=location.protocol==="file:";
+    const changeKey=LS_KEY+":file-change";
+    let lastFileChange,writeGeneration=0,pendingReplace=false;
+    const activeWrites=new Set();
+    function saveData(data,replace=false){
+      if(!fileMode)return writeData(data,replace);
+      writeGeneration++;
+      const op=writeData(data,replace).then(ok=>{
+        if(ok)try{localStorage.setItem(changeKey,uid())}catch{}
+        return ok
+      }).finally(()=>activeWrites.delete(op));
+      activeWrites.add(op);
+      return op
+    }
+    async function writeData(data,replace=false){
       const backup=LS_KEY,recovery=backup+":recovery";
       let db,old;
       try{old=localStorage.getItem(recovery)}catch{}
@@ -681,8 +695,11 @@
       const pill = $("#saveStatus");
       pill.className = "pill"; pill.innerHTML = '<span class="dot"></span>Speichere...';
       clearTimeout(saveTimer);
+      pendingReplace=(fileMode&&pendingReplace)||replace;
       saveTimer = setTimeout(async () => {
-        if(!await saveData(state,replace))return;
+        const replacing=pendingReplace;
+        pendingReplace=false;
+        if(!await saveData(state,replacing))return;
         pill.className = "pill ok"; pill.innerHTML = '<span class="dot"></span>Lokal gespeichert';
       }, 200);
       if (broadcast) broadcastState();
@@ -1041,6 +1058,8 @@
 
     /* ===== 4-Layer Sync ===== */
     const bc = "BroadcastChannel" in window ? new BroadcastChannel("crm-pipeline-desk-sync") : null;
+    $("#tabSyncHint").textContent=(bc?"Geöffnete Tabs tauschen Änderungen über den Browser aus.":"Der Browser unterstützt keinen direkten Nachrichtenkanal zwischen Tabs.")+
+      (fileMode?" Bei lokal geöffneten Dateien wird zusätzlich der gemeinsam gespeicherte Stand geprüft.":"");
     if (bc) {
       bc.onmessage = (ev) => {
         const msg = ev.data;
@@ -1102,9 +1121,43 @@
       const sync=applyRemovals(state,inc,["deals","contacts","activities"]);
       state=sync.ours;inc=sync.theirs;
       const n = sync.count+mergeDeals(state.contacts, inc.contacts) + mergeDeals(state.deals, inc.deals) + mergeById(state.activities, inc.activities);
-      state.updatedAt = Date.now(); if(write)saveData(state); return n;
+      state.updatedAt=write||!fileMode?Date.now():Math.max(Number(state.updatedAt)||0,Number(inc.updatedAt)||0);
+      if(write)saveData(state);
+      return n;
     }
 
+    // Lokale Dateien können denselben Speicher, aber getrennte Nachrichtenkanäle haben.
+    // Nur lesen und zusammenführen. Offene Dialoge behalten ihre Eingaben und ihre Basis.
+    let readingFile=false;
+    async function refreshFile(force=false){
+      if(!fileMode||pendingReplace||(!force&&(readingFile||document.hidden)))return;
+      if(activeWrites.size){
+        if(!force)return;
+        await Promise.all(activeWrites)
+      }
+      const generation=writeGeneration;
+      let marker;
+      try{marker=localStorage.getItem(changeKey)}catch{}
+      if(!force&&marker!==undefined&&marker===lastFileChange)return;
+      readingFile=true;
+      try{
+        const saved=await loadData();
+        if(generation!==writeGeneration||pendingReplace)return;
+        if(!saved){lastFileChange=marker;return}
+        const changes=mergeCrm(saved,false);
+        lastFileChange=marker;
+        if(changes){
+          const activity=document.activeElement?.dataset.activity;
+          renderAll();
+          if(activity&&!document.querySelector("dialog[open]"))
+            $$("[data-activity]").find(el=>el.dataset.activity===activity)?.focus({preventScroll:true})
+        }
+      }catch{toast("Lokalen Stand nicht abgeglichen. Die geöffneten Daten bleiben erhalten.")}
+      finally{readingFile=false}
+    }
+    function withCurrentData(action){
+      return fileMode?async()=>{await refreshFile(true);return action()}:action
+    }
     async function encodeHash(obj) {
       const bytes = new TextEncoder().encode(JSON.stringify(obj));
       let payload = bytes, prefix = "raw:";
@@ -1221,8 +1274,8 @@
     };
 
     $("#btnCollab").onclick = () => $("#collabDialog").showModal();
-    $("#btnData").onclick = () => $("#dataDialog").showModal();
-    $("#btnPrint").onclick = () => window.print();
+    $("#btnData").onclick = () => {$("#dataDialog").showModal();if(fileMode)refreshFile()};
+    $("#btnPrint").onclick = withCurrentData(() => window.print());
     $$("[data-close]").forEach(b => b.onclick = () => b.closest("dialog").close());
 
     // The local room and the remote WebRTC channel have separate status indicators.
@@ -1328,19 +1381,19 @@
         report(again);(create.disabled?respond:create).focus()
       }
     }
-    $("#btnShareHash").onclick = async () => { const url = location.href.split("#")[0] + await encodeHash(state); $("#shareHashOut").value = url; try { await navigator.clipboard.writeText(url); toast("Link kopiert!"); } catch { toast("Link erstellt."); } };
+    $("#btnShareHash").onclick = withCurrentData(async () => { const url = location.href.split("#")[0] + await encodeHash(state); $("#shareHashOut").value = url; try { await navigator.clipboard.writeText(url); toast("Link kopiert!"); } catch { toast("Link erstellt."); } });
 
-    $("#btnExpDealsCsv").onclick = () => {
+    $("#btnExpDealsCsv").onclick = withCurrentData(() => {
       const lines = ["Deal;Unternehmen;Phase;Volumen;Abschluss", ...state.deals.map(d => { const c = contactById(d.contactId); return [d.title, c ? c.company : "", stageById(d.stage).name, d.amount, d.closeDate].join(";"); })];
       download("crm-deals.csv", "\uFEFF" + lines.join("\n"), "text/csv;charset=utf-8");
-    };
-    $("#btnExpContactsCsv").onclick = () => {
+    });
+    $("#btnExpContactsCsv").onclick = withCurrentData(() => {
       const lines = ["Name;Unternehmen;Position;Email;Telefon;Tags", ...state.contacts.map(c => [c.name, c.company, c.role, c.email, c.phone, (c.tags || []).join(",")].join(";"))];
       download("crm-kontakte.csv", "\uFEFF" + lines.join("\n"), "text/csv;charset=utf-8");
-    };
-    $("#btnExpVcard").onclick = exportVcard;
+    });
+    $("#btnExpVcard").onclick = withCurrentData(exportVcard);
     $("#fileVcard").onchange = async (e) => { const f = e.target.files[0]; if (!f) return; importVcard(await f.text()); e.target.value = ""; $("#dataDialog").close(); };
-    $("#btnExpJson").onclick = () => download("crm-pipeline-desk.json", JSON.stringify(state, null, 2), "application/json");
+    $("#btnExpJson").onclick = withCurrentData(() => download("crm-pipeline-desk.json", JSON.stringify(state, null, 2), "application/json"));
     $("#fileJsonReplace").onchange = async (e) => { const f = e.target.files[0]; if (!f) return; try { const p = JSON.parse(await f.text()); validateCrm(p);if(!confirm("Aktuellen CRM-Bestand vollständig ersetzen?"))return;
       const previous=state;try{state=p;renderAll()}catch(error){state=previous;renderAll();throw error}markDirty(true,true); toast("CRM geladen."); $("#dataDialog").close(); } catch (err) { toast("Fehler: " + err.message); } e.target.value = ""; };
     $("#fileJsonMerge").onchange = async (e) => { const f = e.target.files[0]; if (!f) return; try { const n = mergeCrm(JSON.parse(await f.text())); renderAll(); toast(n + " Einträge zusammengeführt."); $("#dataDialog").close(); } catch (err) { toast("Fehler: " + err.message); } e.target.value = ""; };
@@ -1350,6 +1403,12 @@
       const fromHash = await tryLoadHash();
       if (!fromHash) { const saved = await loadData(); if (saved && Array.isArray(saved.deals)) state = saved; }
       renderAll();
+      if(fileMode){
+        window.addEventListener("focus",()=>refreshFile(true));
+        document.addEventListener("visibilitychange",()=>{if(!document.hidden)refreshFile(true)});
+        window.addEventListener("storage",e=>{if(e.key===changeKey)refreshFile()});
+        setInterval(()=>refreshFile(),1000);
+      }
     })();
 
 

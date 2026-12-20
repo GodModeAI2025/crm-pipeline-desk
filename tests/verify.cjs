@@ -397,7 +397,15 @@ async function main(engine){
   await Promise.all([user.tap('[data-activity="a-3"]'),other.tap('[data-activity="a-4"]')])
   expected['a-3']=true;expected['a-4']=false
   const converged=client=>client.waitForFunction(()=>testApi.state.activities.find(x=>x.id==='a-3').done&&!testApi.state.activities.find(x=>x.id==='a-4').done)
-  if(engine==='chromium')for(const client of [user,other])await converged(client)
+  for(const client of [user,other]){
+   await client.bringToFront()
+   await converged(client)
+   const download=client.waitForEvent('download')
+   await client.click('#btnData');await client.click('#btnExpJson')
+   const rows=JSON.parse(fs.readFileSync(await (await download).path(),'utf8')).activities
+   assert.deepEqual(Object.fromEntries(rows.map(a=>[a.id,a.done])),expected)
+   await client.keyboard.press('Escape')
+  }
   await user.waitForTimeout(650)
   for(const client of [user,other]){
    await client.reload();await open(client)
@@ -415,6 +423,68 @@ async function main(engine){
   await other.click('#btnData');await other.click('#btnExpJson')
   const rows=JSON.parse(fs.readFileSync(await (await dl).path(),'utf8')).activities
   assert.deepEqual(Object.fromEntries(rows.map(a=>[a.id,a.done])),expected)
+  await context.close()
+ }
+ // Lokale Datei ohne verlässlichen Nachrichtenkanal. Auch ein bereits geöffneter
+ // Exportdialog und ein paralleler ungesicherter Entwurf müssen verwendbar bleiben.
+ {
+  const context=await browser.newContext({hasTouch:true,viewport:{width:320,height:820}})
+  const a=await page('',context),b=await page('',context)
+  for(const t of [a,b])await t.tap('[data-view=activities]')
+  const exportRows=async tab=>{
+    const download=tab.waitForEvent('download')
+    await tab.click('#btnExpJson')
+    const data=JSON.parse(fs.readFileSync(await (await download).path(),'utf8'))
+    await tab.keyboard.press('Escape')
+    return data.activities
+  }
+  await b.tap('#btnData')
+  await a.tap('[data-activity="a-3"]')
+  await a.waitForFunction(()=>document.querySelector('#saveStatus').textContent.includes('Lokal gespeichert'))
+  await b.bringToFront()
+  assert.equal((await exportRows(b)).find(x=>x.id==='a-3').done,true)
+  await b.waitForFunction(()=>document.querySelector('[data-activity="a-3"]').checked)
+  await b.tap('[data-activity="a-4"]')
+  await a.bringToFront()
+  await a.waitForFunction(()=>!document.querySelector('[data-activity="a-4"]').checked)
+  await a.tap('#btnData')
+  assert.equal((await exportRows(a)).find(x=>x.id==='a-4').done,false)
+  for(const tab of [a,b]){
+    await tab.tap('[data-view=pipeline]')
+    await tab.tap('[data-deal-id="d-5"]')
+  }
+  await b.fill('#dAmount','4500')
+  await a.fill('#dTitle','Dateiprobe')
+  await a.tap('#dealForm [type=submit]')
+  await b.bringToFront()
+  await b.waitForFunction(()=>testApi.state.deals.find(d=>d.id==='d-5').title==='Dateiprobe')
+  assert.equal(await b.inputValue('#dAmount'),'4500')
+  assert.ok(await b.isVisible('#dealDialog'))
+  await b.tap('#dealForm [type=submit]')
+  await a.bringToFront()
+  await a.waitForFunction(()=>testApi.state.deals.find(d=>d.id==='d-5').amount===4500)
+  for(const tab of [a,b]){
+   await tab.tap('[data-deal-id="d-5"]')
+   assert.equal(await tab.inputValue('#dTitle'),'Dateiprobe')
+   await tab.fill('#dTitle',tab===a?'Fassung A':'Fassung B')
+  }
+  await a.tap('#dealForm [type=submit]')
+  await b.bringToFront()
+  await b.waitForFunction(()=>testApi.state.deals.find(d=>d.id==='d-5').title==='Fassung A')
+  assert.equal(await b.inputValue('#dTitle'),'Fassung B')
+  await b.tap('#dealForm [type=submit]')
+  await a.bringToFront()
+  await a.waitForFunction(()=>document.querySelector('[data-deal-id="d-5"]').innerText.includes('Konflikt'))
+  await a.waitForTimeout(500)
+  const marker=()=>a.evaluate(()=>localStorage.getItem('crm-pipeline-desk-v1:file-change'))
+  const saved=await marker()
+  await a.waitForTimeout(1400)
+  assert.equal(await marker(),saved)
+  await a.reload();await a.tap('[data-deal-id="d-5"]')
+  const choices=await a.locator('[data-resolve=title]').allTextContents()
+  assert.equal(choices.length,2)
+  for(const text of ['Fassung A','Fassung B'])assert.ok(choices.some(x=>x.includes(text)))
+  assert.equal(await a.inputValue('#dAmount'),'4500')
   await context.close()
  }
  assert.deepEqual(errors,[]);assert.deepEqual(requests,[])
