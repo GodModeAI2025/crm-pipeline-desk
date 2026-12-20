@@ -56,3 +56,9 @@ Mit Node.js und Playwright, installierten Browsern Chromium und WebKit, node tes
 Für Abschlussdaten und Wiedervorlagen zählen lokale Kalendertage. Auch kurz nach Mitternacht verwenden die Vorgaben denselben Tag wie die Anzeige.
 
 Mit Node.js und Playwright, installierten Browsern Chromium und WebKit, node tests/verify.cjs im Projektordner ausführen. Die Prüfung verwendet eine temporäre Kopie mit lokalem Testzugriff, getrennte Browserkontexte und synthetische Daten. Die WebMCP-Profile werden durch Testdoubles bereitgestellt. Der Chromium-Test koppelt zwei isolierte Browserkontexte per WebRTC ohne externe ICE-Server. Die Prüfung ersetzt keine Abnahme auf physischen Geräten.
+
+## Phasen und Beträge im Trichter klar auszeichnen
+
+Die Beschriftung jeder Phase und ihr Betrag stehen in eigenen Zeilen. Schriftfarbe und Diagrammgröße halten die Auswertung auch im Dunkelmodus und bei schmalen Ansichten lesbar.
+
+Mit Node.js und Playwright, installierten Browsern Chromium und WebKit, node tests/verify.cjs im Projektordner ausführen. Die Prüfung verwendet eine temporäre Kopie mit lokalem Testzugriff, getrennte Browserkontexte und synthetische Daten. Die WebMCP-Profile werden durch Testdoubles bereitgestellt. Der Chromium-Test koppelt zwei isolierte Browserkontexte per WebRTC ohne externe ICE-Server. Die Prüfung ersetzt keine Abnahme auf physischen Geräten.

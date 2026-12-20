@@ -12,6 +12,8 @@ Geschäfte sind als Aktionen mit Zielbezug ausgezeichnet. Eingabetaste und Leert
 
 Für Abschlussdaten und Wiedervorlagen zählen lokale Kalendertage. Auch kurz nach Mitternacht verwenden die Vorgaben denselben Tag wie die Anzeige.
 
+Die Beschriftung jeder Phase und ihr Betrag stehen in eigenen Zeilen. Schriftfarbe und Diagrammgröße halten die Auswertung auch im Dunkelmodus und bei schmalen Ansichten lesbar.
+
 ## Lokal öffnen
 
 Die Datei `index.html` herunterladen und direkt in einem aktuellen Browser öffnen. Für den Start wird kein Server benötigt. Die Browserdaten hängen vom Profil und vom Speicherort ab. Dateistart und Website können getrennte Bestände haben. Vor einem Browserwechsel wichtige Daten separat sichern.
