@@ -39,6 +39,29 @@ async function main(engine){
   return p
  }
  try{
+ {
+  const ui=await page()
+  const kpi=()=>ui.innerText('#pipeKpis')
+  assert.match(await kpi(),/1 Abschluss\b/)
+  await ui.setViewportSize({width:320,height:820})
+  const [first,other]=await ui.evaluate(()=>{
+   const {state,renderAll}=testApi
+   const c=state.contacts[0],d=state.contacts.find(x=>x.company&&x.company!==c.company)
+   state.deals=[{...state.deals[0],stage:'won',contactId:c.id},
+    {...state.deals[1],stage:'won',contactId:c.id},{...state.deals[2],stage:'lost',contactId:d.id},
+    {...state.deals[3],stage:'lead',contactId:c.id}]
+   state.activities=[{...state.activities[0],contactId:c.id,done:false}]
+   renderAll();return [c.company,d.company]
+  })
+  const select=ui.getByRole('combobox',{name:'Firma in Pipeline und Dashboard'})
+  assert.ok((await select.boundingBox()).height>=44)
+  await select.selectOption(first)
+  assert.match(await kpi(),/2 Abschlüsse/);assert.match(await kpi(),/1 aktiver Deal/);assert.match(await kpi(),/1 offenes Follow-up/)
+  await select.selectOption(other)
+  assert.match(await kpi(),/0 Abschlüsse/);assert.match(await kpi(),/0 aktive Deals/);assert.match(await kpi(),/0 offene Follow-ups/)
+  await select.selectOption('');assert.match(await kpi(),/2 Abschlüsse/)
+  await ui.context().close()
+ }
  if(engine==='chromium'){
   const leader=await page('rtc'),visitor=await page('rtc')
 
