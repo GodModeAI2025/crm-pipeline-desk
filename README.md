@@ -8,6 +8,8 @@ Beim gemeinsamen Bearbeiten desselben Deals führt die Anwendung unabhängige Ä
 
 Kontaktänderungen werden feldweise abgeglichen. Der Änderungsverlauf erlaubt die bewusste Auswahl bei Konflikten. Firmenkarten öffnen die passende Pipeline. Die kompakte Kontaktansicht zeigt die Aktion neben den Daten im selben Ausschnitt. vCard-Adressen werden beim Einlesen und erneuten Export bewahrt.
 
+Geschäfte sind als Aktionen mit Zielbezug ausgezeichnet. Eingabetaste und Leertaste öffnen die Auswahl.
+
 ## Lokal öffnen
 
 Die Datei `index.html` herunterladen und direkt in einem aktuellen Browser öffnen. Für den Start wird kein Server benötigt. Die Browserdaten hängen vom Profil und vom Speicherort ab. Dateistart und Website können getrennte Bestände haben. Vor einem Browserwechsel wichtige Daten separat sichern.
