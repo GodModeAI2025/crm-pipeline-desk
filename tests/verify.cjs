@@ -6,6 +6,37 @@ const hooks='mergeCrm,openDealDialog,importVcard,exportVcard,saveData,get state(
 const cut=src.lastIndexOf('})();',src.indexOf('// Native Schaltflächen')-1)
 assert.ok(cut>0)
 fs.writeFileSync(file,src.slice(0,cut)+'\nwindow.testApi={'+hooks+'};\n'+src.slice(cut))
+async function dashboardCounts(browser,url,width){
+ const p=await browser.newPage({viewport:{width,height:900},colorScheme:width===320?'light':'dark'})
+ try{
+  p.setDefaultTimeout(7500)
+  await p.route(/^https?:/,r=>r.abort())
+  await p.goto(url)
+  await p.click('[data-deal-id="d-5"]')
+  await p.selectOption('#dStage','won')
+  await p.click('#dealForm [type=submit]')
+  await p.selectOption('#companyFilter','AlpenMed Systems')
+  const won=await p.innerText('#pipeKpis')
+  await p.click('[data-view=dashboard]')
+  const one=await p.innerText('#dashKpis')
+  await p.click('[data-view=contacts]')
+  await p.click('#btnNewContact');await p.fill('#cName','Beispiel');await p.fill('#cCompany','Ohne Geschäfte')
+  await p.click('#contactForm [type=submit]')
+  await p.click('[data-view=pipeline]')
+  await p.selectOption('#companyFilter','Ohne Geschäfte')
+  await p.click('[data-view=dashboard]')
+  const zero=await p.innerText('#dashKpis')
+  await p.click('[data-view=pipeline]');await p.selectOption('#companyFilter','')
+  await p.click('[data-view=dashboard]')
+  const many=await p.innerText('#dashKpis')
+  assert.match(won,/31.000\s*€\s*1 Abschluss\b/)
+  assert.match(one,/1 gewonnen \/ 0 verloren/)
+  assert.match(zero,/0 Deals gesamt/)
+  assert.match(many,/[2-9] Deals gesamt/)
+  assert.match(one,/31.000\s*€\s*1 Deal gesamt/)
+  return {width,won,one,zero,many}
+ }finally{await p.context().close()}
+}
 async function main(engine){
  const browser=await pw[engine].launch(engine==='chromium'?{executablePath:process.env.CHROMIUM_PATH}:{})
  async function page(profile='',context){
@@ -39,6 +70,7 @@ async function main(engine){
   return p
  }
  try{
+ for(const width of [320,390])await dashboardCounts(browser,url,width)
  {
   const ui=await page()
   const kpi=()=>ui.innerText('#pipeKpis')

@@ -784,6 +784,7 @@
     }
 
     /* ===== Render Contacts ===== */
+    const dealCount=total=>total+(total===1?" Deal":" Deals");
     function renderContacts() {
       const area=$("#companies");area.replaceChildren();
       for(const firm of [...new Set(state.contacts.map(c=>c.company).filter(Boolean))].sort()){
@@ -794,7 +795,7 @@
         const activities=state.activities.filter(x=>associated(x)&&!x.done);
         const btn=document.createElement("button");btn.type="button";btn.className="btn";
         btn.style.cssText="text-align:left;white-space:pre-line;overflow-wrap:anywhere;display:block;height:auto";
-        btn.textContent=firm+"\n"+people.map(c=>c.name).join(", ")+"\n"+deals.length+(deals.length===1?" Deal":" Deals")+" · "+activities.length+(activities.length===1?" offene Aktivität":" offene Aktivitäten")+"\nPrognose "+fmtEur.format(weighted);
+        btn.textContent=firm+"\n"+people.map(c=>c.name).join(", ")+"\n"+dealCount(deals.length)+" · "+activities.length+(activities.length===1?" offene Aktivität":" offene Aktivitäten")+"\nPrognose "+fmtEur.format(weighted);
         btn.setAttribute("aria-label","Geschäfte der Firma anzeigen · "+firm);
         btn.onclick=()=>{company.value=firm;company.onchange();$('[data-view="pipeline"]').click();company.focus()};
         area.append(btn)
@@ -874,22 +875,23 @@
 
     /* ===== Render Dashboard ===== */
     function renderDashboard() {
-      const won = pipeline().filter(d => d.stage === "won");
-      const lost = pipeline().filter(d => d.stage === "lost");
+      const deals = pipeline();
+      const won = deals.filter(d => d.stage === "won");
+      const lost = deals.filter(d => d.stage === "lost");
       const closed = won.length + lost.length;
       const winRate = closed ? Math.round((won.length / closed) * 100) : 0;
-      const avgDeal = pipeline().length ? pipeline().reduce((a, d) => a + Number(d.amount || 0), 0) / pipeline().length : 0;
-      const weighted = pipeline().filter(d => d.stage !== "won" && d.stage !== "lost").reduce((a, d) => a + Number(d.amount || 0) * chance(d), 0);
+      const avgDeal = deals.length ? deals.reduce((a, d) => a + Number(d.amount || 0), 0) / deals.length : 0;
+      const weighted = deals.filter(d => d.stage !== "won" && d.stage !== "lost").reduce((a, d) => a + Number(d.amount || 0) * chance(d), 0);
 
       $("#dashKpis").innerHTML =
         '<div class="kpi-card"><div class="kpi-label">Gewichtete Prognose</div><div class="kpi-val">' + fmtEur.format(weighted) + '</div><div class="kpi-sub">Aktive Pipeline</div></div>' +
         '<div class="kpi-card"><div class="kpi-label">Win-Rate (Abschlussquote)</div><div class="kpi-val">' + winRate + ' %</div><div class="kpi-sub">' + won.length + ' gewonnen / ' + lost.length + ' verloren</div></div>' +
-        '<div class="kpi-card"><div class="kpi-label">Ø Deal-Volumen</div><div class="kpi-val">' + fmtEur.format(avgDeal) + '</div><div class="kpi-sub">' + pipeline().length + ' Deals gesamt</div></div>' +
+        '<div class="kpi-card"><div class="kpi-label">Ø Deal-Volumen</div><div class="kpi-val">' + fmtEur.format(avgDeal) + '</div><div class="kpi-sub">' + dealCount(deals.length) + ' gesamt</div></div>' +
         '<div class="kpi-card"><div class="kpi-label">Offene Follow-ups</div><div class="kpi-val">' + state.activities.filter(included).filter(a => !a.done).length + '</div><div class="kpi-sub">Geplante Aufgaben</div></div>';
 
       const funnelStages = STAGES.filter(s => s.id !== "lost");
       const stageData = funnelStages.map(st => {
-        const list = pipeline().filter(d => d.stage === st.id);
+        const list = deals.filter(d => d.stage === st.id);
         return { ...st, count: list.length, sum: list.reduce((a, d) => a + Number(d.amount || 0), 0) };
       });
       const maxSum = Math.max(...stageData.map(s => s.sum), 1);
