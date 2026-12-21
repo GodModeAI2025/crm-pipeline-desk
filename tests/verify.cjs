@@ -15,7 +15,7 @@ async function dashboardCounts(browser,url,width){
   await p.click('[data-deal-id="d-5"]')
   await p.selectOption('#dStage','won')
   await p.click('#dealForm [type=submit]')
-  await p.selectOption('#companyFilter','AlpenMed Systems')
+  await p.selectOption('#companyFilter','Demokunde 05 · Gesundheit')
   const won=await p.innerText('#pipeKpis')
   await p.click('[data-view=dashboard]')
   const one=await p.innerText('#dashKpis')
